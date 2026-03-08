@@ -1,0 +1,19 @@
+[package]
+name = "mortgage-calculator"
+version = "0.1.0"
+edition = "2024"
+authors = ["Fernando Diaz <fdiaz@gitlab.com>"]
+description = "A mortgage calculator application with GUI"
+
+[dependencies]
+iced = { version = "0.12", features = ["canvas"] }
+serde = { version = "1.0", features = ["derive"] }
+chrono = "0.4.31"
+clap = { version = "4.4.11", features = ["derive"] }
+colored = "2.0.4"
+
+# Used to show vulnerabilities
+gix-fs = "0.10.1"
+md-5 = "0.10.6"
+libc = "0.2.158"
+dark-light = "2.0.0"

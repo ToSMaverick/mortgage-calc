@@ -1,0 +1,18 @@
+apiVersion: v2
+name: rust-mortgage-calculator
+description: A Helm chart for deploying a rust mortgage calculator application.
+type: application
+version: 0.1.0
+appVersion: "v14.3.1"
+home: https://gitlab.com/gitlab-da/tutorials/security-and-governance/devsecops/rust/mortgage-calculator
+sources:
+  - https://gitlab.com/gitlab-da/tutorials/security-and-governance/devsecops/rust/mortgage-calculator
+keywords:
+  - rust
+  - gitlab
+  - cicd
+  - mortgage
+  - calculator
+maintainers:
+  - name: Fernando Diaz
+    email: fdiaz@gitlab.com

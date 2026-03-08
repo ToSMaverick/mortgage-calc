@@ -1,0 +1,5 @@
+*.tgz
+.git
+.idea/
+*.tmproj
+.vscode/

@@ -1,0 +1,188 @@
+stages:
+  - build
+  - test
+  - package
+  - container-security
+  - deploy
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+
+variables:
+  RUST_VERSION: "1.86"
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+  CARGO_INCREMENTAL: 0
+  DOCKER_IMAGE_NAME: $CI_REGISTRY_IMAGE/$CI_COMMIT_REF_SLUG
+  DOCKER_IMAGE_TAG: $CI_COMMIT_SHA
+  DS_MAX_DEPTH: -1
+
+cache:
+  key: $CI_COMMIT_REF_SLUG
+  paths:
+    - .cargo/
+    - target/
+
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.latest.gitlab-ci.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+.rust-template:
+  image: rust:$RUST_VERSION-slim
+  before_script:
+    - apt-get update && apt-get install -y pkg-config libssl-dev libgtk-3-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+.build-template:
+  extends: .rust-template
+  stage: build
+  script:
+    - rustup target add $TARGET
+    - cargo build --release --target $TARGET
+
+build-linux:
+  extends: .build-template
+  variables:
+    TARGET: x86_64-unknown-linux-gnu
+  artifacts:
+    paths:
+      - target/$TARGET/release/mortgage-calculator
+    expire_in: 1 week
+  allow_failure: false
+
+build-windows:
+  extends: .build-template
+  variables:
+    TARGET: x86_64-pc-windows-gnu
+  artifacts:
+    paths:
+      - target/$TARGET/release/mortgage-calculator
+    expire_in: 1 week
+  allow_failure: true
+
+build-macos:
+  extends: .build-template
+  variables:
+    TARGET: x86_64-apple-darwin
+  artifacts:
+    paths:
+      - target/$TARGET/release/mortgage-calculator
+    expire_in: 1 week
+  allow_failure: true
+
+build-documentation:
+  extends: .rust-template
+  stage: build
+  variables:
+    GIT_SUBMODULE_STRATEGY: recursive
+  pages: true
+  script:
+    - cargo doc --no-deps
+    - mv target/doc public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
+  environment:
+    name: documentation
+    url: $CI_PAGES_URL/mortgage_calculator/index.html
+  allow_failure: true
+
+test:unit:
+  extends: .rust-template
+  stage: test
+  script:
+    - cargo test --verbose
+
+test:integration:
+  extends: .rust-template
+  stage: test
+  script:
+    - target/x86_64-unknown-linux-gnu/release/mortgage-calculator --cli calculate --property-value 350000 --down-payment 70000 --interest-rate 5.0 | grep -q "TOTAL MONTHLY PAYMENT"
+  needs:
+    - build-linux
+
+test:clippy:
+  extends: .rust-template
+  stage: test
+  script:
+    - rustup component add clippy
+    - cargo clippy -- -D warnings
+  allow_failure: true
+
+test:format:
+  extends: .rust-template
+  stage: test
+  script:
+    - rustup component add rustfmt
+    - cargo fmt -- --check
+  allow_failure: true
+
+semgrep-sast:
+  rules:
+    - if: $CI_COMMIT_BRANCH
+      exists:
+        - "**/*.rs"
+  variables:
+    SAST_EXCLUDED_PATHS: ".cargo/**"
+
+package:docker:
+  image: docker:24.0
+  stage: package
+  services:
+    - docker:24.0-dind
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG .
+    - docker tag $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG $DOCKER_IMAGE_NAME:latest
+    - docker push $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG
+    - docker push $DOCKER_IMAGE_NAME:latest
+
+package:tar:
+  image: alpine/curl:8.12.1
+  stage: package
+  variables:
+    PACKAGE_NAME: mortgage-calculator.tar.gz
+  script:
+    - tar -czvf $PACKAGE_NAME target/x86_64-unknown-linux-gnu/release/mortgage-calculator
+    - |
+      curl -v --location --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+      --upload-file $PACKAGE_NAME \
+      "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/tar/$CI_COMMIT_BRANCH/$PACKAGE_NAME"
+  artifacts:
+    paths:
+      - target/x86_64-unknown-linux-gnu/release/mortgage-calculator
+      - mortgage-calculator.tar.gz
+    expire_in: 1 week
+  needs:
+    - build-linux
+
+container_scanning:
+  stage: container-security
+  variables:
+    CS_IMAGE: $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG
+    CS_DOCKERFILE_PATH: Dockerfile
+  needs:
+    - package:docker
+
+deploy:kubernetes:
+  stage: deploy
+  image: registry.gitlab.com/gitlab-org/cluster-integration/helm-install-image:helm-3.10.0-kube-1.24.6-alpine-3.15
+  variables:
+    HELM_HOST: "localhost:44134"
+    HELM_DEPLOY_NAME: mortgage-calc-$CI_COMMIT_REF_NAME
+    HELM_DEPLOY_NAMESPACE: calc-app
+    KUBE_CONTEXT: $CI_PROJECT_PATH:rust-mortgage-calculator
+  script:
+    - kubectl config use-context $KUBE_CONTEXT
+    - helm upgrade --install $HELM_DEPLOY_NAME chart -f chart/values.yaml
+      --namespace $HELM_DEPLOY_NAMESPACE
+      --create-namespace
+      --set image=$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG
+      --set calc.name=$HELM_DEPLOY_NAME 
+  needs:
+    - package:docker

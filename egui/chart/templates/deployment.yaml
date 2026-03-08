@@ -1,0 +1,18 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.calc.name }}
+spec:
+  replicas: {{ .Values.calc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Values.calc.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.calc.name }}
+    spec:
+      containers:
+      - name: {{ .Values.calc.name }}
+        image: {{ .Values.image }}
