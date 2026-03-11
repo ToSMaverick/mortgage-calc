@@ -13,6 +13,8 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[Dioxus 0.7](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Added |
 | **[Slint](./slint)** | Rust | Declarative DSL | GPU/Software | Added |
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Added |
+| **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Added |
+| **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Added |
 
 ## Features
 
@@ -46,6 +48,7 @@ dotnet run
 Each subdirectory is a self-contained project, but they all share the same core calculation logic:
 - **Rust:** Located in `src/calculator.rs` and `src/models.rs`.
 - **C#:** Ported to `Models/MortgageCalculator.cs` and `Models/MortgageModels.cs`.
+- **Go:** Ported to `calculator.go` and `models.go`.
 
 ## Credits
 
