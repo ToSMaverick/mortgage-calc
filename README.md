@@ -15,6 +15,7 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Added |
 | **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Added |
 | **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Added |
+| **[Bubble Tea](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Added |
 
 ## Features
 
@@ -35,6 +36,15 @@ cargo run
 ```
 *Note: For **Dioxus**, it is recommended to use the CLI: `dx run`.*
 
+### Go Versions (wails, gio, bubbletea)
+Ensure you have the Go toolchain installed.
+
+```bash
+cd <framework-dir>
+go run .
+```
+*Note: For **Wails**, it is recommended to use the CLI: `wails3 dev` or `wails3 build`.*
+
 ### .NET Version (AvaloniaUI)
 Ensure you have the .NET 10.0 SDK (or newer) installed.
 
@@ -49,6 +59,7 @@ Each subdirectory is a self-contained project, but they all share the same core 
 - **Rust:** Located in `src/calculator.rs` and `src/models.rs`.
 - **C#:** Ported to `Models/MortgageCalculator.cs` and `Models/MortgageModels.cs`.
 - **Go:** Ported to `calculator.go` and `models.go`.
+- **TUI:** Implemented in `bubbletea/main.go`.
 
 ## Credits
 
