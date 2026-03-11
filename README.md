@@ -10,12 +10,12 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | :--- | :--- | :--- | :--- | :--- |
 | **[egui](./egui)** | Rust | Immediate Mode | GPU (wgpu/glow) | Original |
 | **[iced](./iced)** | Rust | Retained Mode (Elm) | GPU (wgpu/tiny-skia) | Ported |
-| **[Dioxus 0.7](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Added |
-| **[Slint](./slint)** | Rust | Declarative DSL | GPU/Software | Added |
-| **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Added |
-| **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Added |
-| **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Added |
-| **[Bubble Tea](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Added |
+| **[Dioxus 0.7](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Ported |
+| **[Slint](./slint)** | Rust | Declarative DSL | GPU/Software | Ported |
+| **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Ported |
+| **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Ported |
+| **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Ported |
+| **[Bubble Tea](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Ported |
 
 ## Features
 
@@ -65,3 +65,7 @@ Each subdirectory is a self-contained project, but they all share the same core 
 
 Based on the tutorial project by [GitLab DA](https://gitlab.com/gitlab-da).  
 Expanded with modern Rust (Dioxus 0.7, Slint 1.9) and .NET (Avalonia 11) implementations.
+
+## Screenshots
+
+![Mortgage Calculator Screenshot](egui/screenshot.png)
