@@ -12,7 +12,7 @@ fn main() {
     }
     gpui_platform::application().run(|cx: &mut App| {
         gpui_component::init(cx);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        cx.set_quit_mode(gpui::QuitMode::LastWindowClosed);
         let bounds = Bounds::centered(None, size(px(1080.), px(800.)), cx);
         cx.open_window(
             WindowOptions {

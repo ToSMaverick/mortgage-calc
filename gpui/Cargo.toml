@@ -8,4 +8,10 @@ description = "Mortgage calculator with GPUI and command-line interfaces"
 clap = { version = "4", features = ["derive"] }
 gpui = "0.3"
 gpui-component = "1.1"
-gpui_platform = { version = "0.3", features = ["runtime_shaders", "wayland", "x11"] }
+# Without font-kit, GPUI uses a no-op text system on macOS.
+gpui_platform = { version = "0.3", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+
+# AppKit requires the main thread, which the standard Rust test harness does not use.
+[[test]]
+name = "macos_text"
+harness = false
