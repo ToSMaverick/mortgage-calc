@@ -20,8 +20,8 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 
 ## Features
 
-- **Monthly Payment Breakdown:** Principal & Interest, Property Tax, Home Insurance, PMI, and HOA.
-- **Loan Statistics:** Loan-to-Value (LTV) ratio, Total Loan Cost, and Total Interest Paid.
+- **Monthly Payment Breakdown:** Principal & Interest, Property Tax, Home Insurance, PMI, and HOA Fee.
+- **Loan Statistics:** Loan-to-Value (LTV) ratio, Total Loan Cost, and Total Interest.
 - **Amortization Schedule:** Dynamic table showing the full life of the loan.
 - **Dark Mode Support:** Automatic system theme detection and manual toggles (where applicable).
 - **CLI Mode:** Core logic remains accessible via command line (in Rust versions).
@@ -108,5 +108,7 @@ Based on the tutorial project by [GitLab DA](https://gitlab.com/gitlab-da).
 Expanded with modern Rust (Dioxus, Slint) and .NET (Avalonia 11) implementations.
 
 ## Screenshots
+
+See the [Wails visual design reference](docs/design-reference.md) for both themes.
 
 ![Mortgage Calculator Screenshot](egui/screenshot.png)

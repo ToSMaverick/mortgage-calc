@@ -26,13 +26,15 @@ func main() {
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Mortgage Calculator (Wails v3)",
+		Title:     "Mortgage Calculator",
+		Width:     1080,
+		Height:    780,
+		MinWidth:  820,
+		MinHeight: 600,
 		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 50,
-			Backdrop:                application.MacBackdropTranslucent,
-			TitleBar:                application.MacTitleBarHiddenInset,
+			TitleBar: application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(245, 247, 250),
+		BackgroundColour: application.NewRGB(242, 246, 248),
 		URL:              "/",
 	})
 
