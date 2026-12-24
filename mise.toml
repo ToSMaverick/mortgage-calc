@@ -24,7 +24,7 @@ run = [
 ]
 
 [tasks.check]
-depends = ["check:rust", "check:go", "check:wails-frontend"]
+depends = ["check:rust", "check:go", "check:wails-frontend", "check:wails-version"]
 
 [tasks."check:rust"]
 run = '''
@@ -61,3 +61,49 @@ done
 
 [tasks."check:wails-frontend"]
 run = "pnpm --dir wails/frontend run check"
+
+[tasks."check:wails-version"]
+description = "Check that the Wails Go module, CLI and frontend runtime use the same exact version"
+run = '''
+node <<'NODE'
+const { readFileSync } = require('node:fs')
+const { execFileSync } = require('node:child_process')
+
+const exactVersion = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/
+
+function pin(read, prefix = '') {
+  try {
+    const raw = read()
+    if (raw === undefined) return '<missing>'
+    const version = typeof raw === 'string' && raw.startsWith(prefix) ? raw.slice(prefix.length) : ''
+    return exactVersion.test(version) ? version : `<invalid: ${JSON.stringify(raw)}>`
+  } catch {
+    return '<missing or unparseable>'
+  }
+}
+
+const go = pin(() => {
+  const mod = readFileSync('wails/go.mod', 'utf8')
+  let inRequire = false
+  for (const line of mod.split('\n')) {
+    const fields = line.split('//')[0].trim().split(/\s+/)
+    if (!inRequire && fields.shift() !== 'require') continue
+    const [name, ...version] = fields
+    if (name === '(' || name === ')') inRequire = name === '('
+    if (name === 'github.com/wailsapp/wails/v3') return version.join(' ') || undefined
+  }
+}, 'v')
+const cli = pin(() => execFileSync('mise', [
+  'config', 'get', '-f', 'wails/mise.toml', 'tools."go:github.com/wailsapp/wails/v3/cmd/wails3"'
+], { encoding: 'utf8', stdio: 'pipe' }).replace(/\r?\n$/, ''))
+const runtime = pin(() => require('./wails/frontend/package.json').dependencies?.['@wailsio/runtime'])
+
+if (!exactVersion.test(go) || go !== cli || go !== runtime) {
+  console.error('Wails versions must match exactly (vX.Y.Z in Go, X.Y.Z in mise and npm).')
+  console.error(`  wails/go.mod (Wails v3): ${go}`)
+  console.error(`  wails/mise.toml (wails3): ${cli}`)
+  console.error(`  wails/frontend/package.json (@wailsio/runtime): ${runtime}`)
+  process.exit(1)
+}
+NODE
+'''
