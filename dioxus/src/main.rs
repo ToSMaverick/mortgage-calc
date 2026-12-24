@@ -1,12 +1,15 @@
 mod calculator;
 mod cli;
+mod display;
 mod models;
 
 use crate::calculator::MortgageCalculator;
 use crate::models::MortgageInputs;
 use clap::Parser;
 use cli::Cli;
+use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
+use display::usd;
 
 fn main() {
     // Parse command line arguments
@@ -17,234 +20,183 @@ fn main() {
         return;
     }
 
-    // Otherwise, launch the GUI
-    dioxus::launch(App);
+    let window = WindowBuilder::new()
+        .with_title("Mortgage Calculator")
+        .with_inner_size(LogicalSize::new(1080, 780))
+        .with_min_inner_size(LogicalSize::new(820, 600));
+    #[cfg(target_os = "macos")]
+    let window = {
+        use dioxus::desktop::tao::platform::macos::WindowBuilderExtMacOS;
+        window
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true)
+    };
+
+    LaunchBuilder::desktop()
+        .with_cfg(Config::new().with_window(window))
+        .launch(App);
 }
 
 #[component]
 fn App() -> Element {
-    let mut inputs = use_signal(MortgageInputs::default);
-    let mut show_amortization = use_signal(|| false);
-    let mut num_amortization_entries = use_signal(|| 12.0);
-
-    // Detect system theme (initial)
+    let inputs = use_signal(MortgageInputs::default);
+    let count = use_signal(|| 12.0);
+    let mut expanded = use_signal(|| false);
     let mut is_dark = use_signal(|| matches!(dark_light::detect(), Ok(dark_light::Mode::Dark)));
-
-    // Recalculate payment whenever inputs change
-    let payment = use_memo(move || MortgageCalculator::calculate_payment(&inputs()));
-
-    let theme_class = if is_dark() {
-        "dark-theme"
-    } else {
-        "light-theme"
-    };
+    let loan = inputs();
+    let payment = MortgageCalculator::calculate_payment(&loan);
+    let total = MortgageCalculator::calculate_total_cost(
+        loan.loan_amount,
+        payment.principal_interest,
+        loan.loan_term_years,
+    );
+    let ltv = MortgageCalculator::calculate_ltv(loan.property_value, loan.loan_amount);
+    let action = if expanded() { "Hide" } else { "Show" };
 
     rsx! {
-        style { {include_str!("./style.css")} }
-        div { class: "app-container {theme_class}",
-            div { class: "header",
-                h1 { "Mortgage Calculator" }
-                div { class: "theme-toggle",
-                    label {
-                        input {
-                            r#type: "checkbox",
-                            checked: is_dark(),
-                            onchange: move |evt| is_dark.set(evt.value().parse().unwrap_or(false))
-                        }
-                        span { " Dark Mode" }
+        style { {include_str!("style.css")} }
+        div { class: "shell", class: if is_dark() { "dark-theme" },
+            header { class: if cfg!(target_os = "macos") { "inset" },
+                h1 { onmousedown: move |_| dioxus::desktop::window().drag(), "Mortgage Calculator" }
+                label {
+                    "Dark Mode"
+                    input {
+                        r#type: "checkbox", role: "switch", checked: is_dark(),
+                        onchange: move |evt| is_dark.set(evt.checked())
                     }
                 }
             }
-
-            div { class: "main-layout",
-                div { class: "input-section",
-                    h2 { "Loan Information" }
-
-                    InputSlider {
-                        label: "Property Value",
-                        value: inputs().property_value,
-                        min: 50000.0,
-                        max: 2000000.0,
-                        step: 5000.0,
-                        prefix: "$",
-                        on_change: move |v| {
-                            let mut i = inputs.write();
-                            i.property_value = v;
-                            if i.down_payment > v { i.down_payment = v; }
-                            i.loan_amount = i.property_value - i.down_payment;
+            main {
+                LoanInputs { inputs }
+                div { class: "results",
+                    PaymentCard { payment }
+                    section { class: "panel details",
+                        h2 { "Loan Statistics" }
+                        dl {
+                            div { dt { "Loan-to-Value (LTV)" } dd { "{ltv:.1}%" } }
+                            div { dt { "Total Loan Cost" } dd { {usd(total)} } }
+                            div { dt { "Total Interest" } dd { {usd(total - loan.loan_amount)} } }
                         }
-                    }
-
-                    InputSlider {
-                        label: "Down Payment",
-                        value: inputs().down_payment,
-                        min: 0.0,
-                        max: inputs().property_value,
-                        step: 5000.0,
-                        prefix: "$",
-                        on_change: move |v| {
-                            let mut i = inputs.write();
-                            i.down_payment = v;
-                            i.loan_amount = i.property_value - i.down_payment;
-                        }
-                    }
-
-                    div { class: "info-text",
-                        "Down Payment: {(inputs().down_payment / inputs().property_value * 100.0).fixed(1)}%"
-                    }
-                    div { class: "info-text",
-                        "Loan Amount: ${inputs().loan_amount.fixed(2)}"
-                    }
-
-                    InputSlider {
-                        label: "Interest Rate",
-                        value: inputs().interest_rate,
-                        min: 0.0,
-                        max: 15.0,
-                        step: 0.125,
-                        suffix: "%",
-                        on_change: move |v| inputs.write().interest_rate = v
-                    }
-
-                    InputSlider {
-                        label: "Loan Term (Years)",
-                        value: inputs().loan_term_years as f64,
-                        min: 1.0,
-                        max: 40.0,
-                        step: 1.0,
-                        on_change: move |v| inputs.write().loan_term_years = v as u32
-                    }
-
-                    h2 { "Additional Costs" }
-
-                    InputSlider {
-                        label: "Property Tax ($/year)",
-                        value: inputs().property_tax_annual,
-                        min: 0.0,
-                        max: 20000.0,
-                        step: 100.0,
-                        prefix: "$",
-                        on_change: move |v| inputs.write().property_tax_annual = v
-                    }
-
-                    InputSlider {
-                        label: "Home Insurance ($/year)",
-                        value: inputs().home_insurance_annual,
-                        min: 0.0,
-                        max: 5000.0,
-                        step: 50.0,
-                        prefix: "$",
-                        on_change: move |v| inputs.write().home_insurance_annual = v
-                    }
-
-                    InputSlider {
-                        label: "PMI Rate",
-                        value: inputs().pmi_rate,
-                        min: 0.0,
-                        max: 2.0,
-                        step: 0.01,
-                        suffix: "%",
-                        on_change: move |v| inputs.write().pmi_rate = v
-                    }
-
-                    InputSlider {
-                        label: "HOA Fees ($/month)",
-                        value: inputs().hoa_monthly,
-                        min: 0.0,
-                        max: 1000.0,
-                        step: 10.0,
-                        prefix: "$",
-                        on_change: move |v| inputs.write().hoa_monthly = v
-                    }
-                }
-
-                div { class: "results-section",
-                    h2 { "Monthly Payment Breakdown" }
-
-                    div { class: "total-payment-container",
-                        div { class: "total-label", "Total Monthly Payment" }
-                        div { class: "total-amount", "${payment.read().total_monthly.fixed(2)}" }
-                    }
-
-                    div { class: "breakdown-list",
-                        BreakdownItem { label: "Principal & Interest", value: payment.read().principal_interest }
-                        BreakdownItem { label: "Property Tax", value: payment.read().property_tax }
-                        BreakdownItem { label: "Home Insurance", value: payment.read().home_insurance }
-                        if payment.read().pmi > 0.0 {
-                            BreakdownItem { label: "PMI", value: payment.read().pmi }
-                        }
-                        if payment.read().hoa > 0.0 {
-                            BreakdownItem { label: "HOA Fees", value: payment.read().hoa }
-                        }
-                    }
-
-                    hr {}
-
-                    h2 { "Loan Statistics" }
-                    div { class: "stats-list",
-                        StatItem { label: "Loan-to-Value Ratio", value: "{MortgageCalculator::calculate_ltv(inputs().property_value, inputs().loan_amount).fixed(1)}%" }
-                        StatItem { label: "Total Loan Cost", value: "${MortgageCalculator::calculate_total_cost(inputs().loan_amount, payment.read().principal_interest, inputs().loan_term_years).fixed(2)}" }
-                        StatItem { label: "Total Interest Paid", value: "${(MortgageCalculator::calculate_total_cost(inputs().loan_amount, payment.read().principal_interest, inputs().loan_term_years) - inputs().loan_amount).fixed(2)}" }
-                    }
-
-                    button {
-                        class: "amortization-toggle",
-                        onclick: move |_| show_amortization.set(!show_amortization()),
-                        if show_amortization() { "Hide Amortization Schedule" } else { "Show Amortization Schedule" }
-                    }
-                }
-            }
-
-            if show_amortization() {
-                div { class: "amortization-section",
-                    h2 { "Amortization Schedule" }
-                    div { class: "controls",
-                        span { "Number of payments to show: " }
-                        input {
-                            r#type: "range",
-                            min: "1",
-                            max: "480",
-                            step: "1",
-                            value: num_amortization_entries(),
-                            oninput: move |evt| num_amortization_entries.set(evt.value().parse().unwrap_or(12.0))
-                        }
-                        span { " {num_amortization_entries()}" }
-                    }
-
-                    div { class: "table-container",
-                        table {
-                            thead {
-                                tr {
-                                    th { "Pmt #" }
-                                    th { "Payment" }
-                                    th { "Principal" }
-                                    th { "Interest" }
-                                    th { "Balance" }
-                                }
-                            }
-                            tbody {
-                                {
-                                    let schedule = MortgageCalculator::generate_amortization_schedule(
-                                        inputs().loan_amount,
-                                        inputs().interest_rate,
-                                        inputs().loan_term_years,
-                                    );
-                                    rsx! {
-                                        for entry in schedule.into_iter().take(num_amortization_entries() as usize) {
-                                            tr { key: "{entry.payment_number}",
-                                                td { "{entry.payment_number}" }
-                                                td { "${entry.payment_amount.fixed(2)}" }
-                                                td { "${entry.principal_payment.fixed(2)}" }
-                                                td { "${entry.interest_payment.fixed(2)}" }
-                                                td { "${entry.remaining_balance.fixed(2)}" }
-                                            }
-                                        }
-                                    }
-                                }
+                        button {
+                            aria_expanded: expanded(),
+                            onclick: move |_| expanded.toggle(),
+                            "{action} Amortization Schedule"
+                            svg { "aria-hidden": "true", width: "16", view_box: "0 0 16 16",
+                                path { d: "m3 6 5 5 5-5", fill: "none", stroke: "currentColor", stroke_width: "2" }
                             }
                         }
                     }
                 }
+            }
+            if expanded() {
+                Schedule { loan, count }
+            }
+        }
+    }
+}
+
+#[component]
+fn LoanInputs(mut inputs: Signal<MortgageInputs>) -> Element {
+    let loan = inputs();
+    let down_pct = loan.down_payment / loan.property_value * 100.0;
+    rsx! {
+        section { class: "panel inputs",
+            h2 { "Loan Information" }
+
+            InputSlider {
+                label: "Property Value",
+                value: loan.property_value,
+                min: 50000.0,
+                max: 2000000.0,
+                step: 5000.0,
+                on_change: move |v| {
+                    let mut i = inputs.write();
+                    i.property_value = v;
+                    if i.down_payment > v { i.down_payment = v; }
+                    i.loan_amount = i.property_value - i.down_payment;
+                }
+            }
+
+            InputSlider {
+                label: "Down Payment",
+                value: loan.down_payment,
+                min: 0.0,
+                max: loan.property_value,
+                step: 1000.0,
+                on_change: move |v| {
+                    let mut i = inputs.write();
+                    i.down_payment = v;
+                    i.loan_amount = i.property_value - i.down_payment;
+                }
+            }
+
+            div { class: "summary",
+                span { "Down Payment " b { "{down_pct:.1}%" } }
+                span { "Loan Amount " b { {usd(loan.loan_amount)} } }
+            }
+
+            InputSlider {
+                label: "Interest Rate",
+                value: loan.interest_rate,
+                min: 0.0,
+                max: 15.0,
+                step: 0.125,
+                display: format!("{:.3}%", loan.interest_rate),
+                on_change: move |v| inputs.write().interest_rate = v
+            }
+
+            InputSlider {
+                label: "Loan Term",
+                display: format!("{} {}", loan.loan_term_years, if loan.loan_term_years == 1 { "year" } else { "years" }),
+                value: loan.loan_term_years as f64,
+                min: 1.0,
+                max: 40.0,
+                step: 1.0,
+                on_change: move |v| inputs.write().loan_term_years = v as u32
+            }
+
+            h2 { "Additional Costs" }
+
+            InputSlider {
+                label: "Property Tax",
+                unit: "annual",
+                value: loan.property_tax_annual,
+                min: 0.0,
+                max: 20000.0,
+                step: 100.0,
+                on_change: move |v| inputs.write().property_tax_annual = v
+            }
+
+            InputSlider {
+                label: "Home Insurance",
+                unit: "annual",
+                value: loan.home_insurance_annual,
+                min: 0.0,
+                max: 5000.0,
+                step: 50.0,
+                on_change: move |v| inputs.write().home_insurance_annual = v
+            }
+
+            InputSlider {
+                label: "PMI Rate",
+                value: loan.pmi_rate,
+                min: 0.0,
+                max: 2.0,
+                step: 0.01,
+                unit: "annual",
+                display: format!("{:.2}%", loan.pmi_rate),
+                on_change: move |v| inputs.write().pmi_rate = v
+            }
+
+            InputSlider {
+                label: "HOA Fee",
+                unit: "monthly",
+                value: loan.hoa_monthly,
+                min: 0.0,
+                max: 1000.0,
+                step: 10.0,
+                on_change: move |v| inputs.write().hoa_monthly = v
             }
         }
     }
@@ -257,19 +209,21 @@ fn InputSlider(
     min: f64,
     max: f64,
     step: f64,
-    #[props(default = String::new())] prefix: String,
-    #[props(default = String::new())] suffix: String,
+    unit: Option<String>,
+    display: Option<String>,
     on_change: EventHandler<f64>,
 ) -> Element {
+    let display = display.unwrap_or_else(|| usd(value));
+    let fill = (value - min) / (max - min) * 100.0;
     rsx! {
-        div { class: "input-slider",
-            label { "{label}: {prefix}{value.fixed(2)}{suffix}" }
+        label { class: "slider",
+            span {
+                span { "{label}" if let Some(unit) = unit { small { "{unit}" } } }
+                b { "{display}" }
+            }
             input {
-                r#type: "range",
-                min: "{min}",
-                max: "{max}",
-                step: "{step}",
-                value: "{value}",
+                r#type: "range", min, max, step, value: "{value}",
+                aria_valuetext: "{display}", style: "--fill: {fill}%",
                 oninput: move |evt| on_change.call(evt.value().parse().unwrap_or(value))
             }
         }
@@ -277,31 +231,96 @@ fn InputSlider(
 }
 
 #[component]
-fn BreakdownItem(label: String, value: f64) -> Element {
+fn PaymentCard(payment: models::MortgagePayment) -> Element {
+    let breakdown = [
+        ("Principal & Interest", payment.principal_interest, "accent"),
+        ("Property Tax", payment.property_tax, "blue"),
+        ("Home Insurance", payment.home_insurance, "gold"),
+        ("PMI", payment.pmi, "purple"),
+        ("HOA Fee", payment.hoa, "rose"),
+    ];
     rsx! {
-        div { class: "breakdown-item",
-            span { class: "label", "{label}:" }
-            span { class: "value", "${value.fixed(2)}" }
+        section { class: "panel payment",
+            div { class: "hero",
+                div {
+                    h2 { "Total Monthly Payment" }
+                    strong { {usd(payment.total_monthly)} }
+                }
+                svg {
+                    "aria-hidden": "true", width: "136", view_box: "0 0 136 84", fill: "none",
+                    stroke: "currentColor", stroke_width: "1.7", stroke_linejoin: "round", stroke_linecap: "round",
+                    path { d: "M4 75h128M26 75V39L55 12l29 27v36M19 41 55 7l36 34M55 7h34l27 34H91M109 41v34M43 75V50h18v25M70 50h6v10h-6zM93 50h8v10h-8z" }
+                    circle { cx: "55", cy: "33", r: "6" }
+                    path { d: "M14 75V58m0 8c-13 0-5-23 0-23s13 23 0 23Zm106 9V55m0 11c-15 0-5-26 0-26s15 26 0 26Z" }
+                }
+            }
+            div { class: "details",
+                h2 { "Monthly Payment Breakdown" }
+                div { class: "bar", "aria-hidden": "true",
+                    for (label, amount, color) in breakdown {
+                        span { key: "{label}", style: "flex-grow: {amount}; background: var(--{color})" }
+                    }
+                }
+                dl {
+                    for (label, amount, color) in breakdown {
+                        div { key: "{label}",
+                            dt { i { style: "background: var(--{color})" } "{label}" }
+                            dd { {usd(amount)} }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 #[component]
-fn StatItem(label: String, value: String) -> Element {
+fn Schedule(loan: MortgageInputs, mut count: Signal<f64>) -> Element {
+    let schedule = MortgageCalculator::generate_amortization_schedule(
+        loan.loan_amount,
+        loan.interest_rate,
+        loan.loan_term_years,
+    );
     rsx! {
-        div { class: "stat-item",
-            span { class: "label", "{label}:" }
-            span { class: "value", "{value}" }
+        section { class: "panel details schedule",
+            onmounted: move |evt| async move {
+                let _ = evt.scroll_to_with_options(ScrollToOptions {
+                    behavior: ScrollBehavior::Instant,
+                    vertical: ScrollLogicalPosition::End,
+                    ..Default::default()
+                }).await;
+            },
+            div { class: "schedule-heading",
+                h2 { "Amortization Schedule" }
+                InputSlider {
+                    label: "Number of payments", min: 1.0, max: 480.0, step: 1.0,
+                    value: count(), display: count().to_string(), on_change: move |v| count.set(v)
+                }
+            }
+            div { class: "table-container", tabindex: "0",
+                table { aria_label: "Amortization Schedule",
+                    thead {
+                        tr {
+                            th { "Payment #" }
+                            th { "Payment" }
+                            th { "Principal" }
+                            th { "Interest" }
+                            th { "Balance" }
+                        }
+                    }
+                    tbody {
+                        for entry in schedule.into_iter().take(count() as usize) {
+                            tr { key: "{entry.payment_number}",
+                                td { "{entry.payment_number}" }
+                                td { {usd(entry.payment_amount)} }
+                                td { {usd(entry.principal_payment)} }
+                                td { {usd(entry.interest_payment)} }
+                                td { {usd(entry.remaining_balance)} }
+                            }
+                        }
+                    }
+                }
+            }
         }
-    }
-}
-
-trait FixedFormat {
-    fn fixed(&self, precision: usize) -> String;
-}
-
-impl FixedFormat for f64 {
-    fn fixed(&self, precision: usize) -> String {
-        format!("{:.1$}", self, precision)
     }
 }
