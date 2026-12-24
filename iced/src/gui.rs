@@ -277,9 +277,9 @@ impl MortgageCalculatorApp {
                             .align_x(Alignment::Center)
                     )
                     .center_x(Length::Fill),
-                    rule::horizontal(10),
+                    container(rule::horizontal(1)).padding([4, 0]),
                     payment_breakdown,
-                    rule::horizontal(10),
+                    container(rule::horizontal(1)).padding([4, 0]),
                     loan_stats,
                     space().height(20),
                     button(if self.show_amortization {
