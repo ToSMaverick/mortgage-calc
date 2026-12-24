@@ -98,3 +98,22 @@ against their surfaces. Repeat the bar data in text for color independence.
 - **Optional embellishments:** The decorative house illustration (may be
   simplified or omitted), soft panel/thumb drop shadows, and the macOS inset
   title-bar offset (only when using an inset title bar).
+
+## Known implementation pitfalls
+
+Check these recurring issues when adding or updating a Framework Implementation:
+
+- [ ] **macOS inset title-bar dragging.** Scope window dragging strictly to
+  primary-button drags that start inside the header bounds (without overflowing
+  into content below) and outside interactive header controls such as the Dark
+  Mode toggle and its label. Avoid unscoped drag rects or full-width native drag
+  strips (for example `InvisibleTitleBarHeight` or
+  `app_owns_titlebar_drag: false`) that swallow clicks or start window drags on
+  non-primary mouse buttons. Keep drag regions non-focusable where the toolkit
+  supports it.
+- [ ] **Negative-zero (`$-0.00`) currency dust.** Normalize amounts where
+  `abs < 0.005` to `0.0` before formatting USD, and apply a `Signbit` guard
+  (such as `math.Signbit` in Go) where parsing or formatting handles signed
+  floats, so live `-0` input and IEEE-754 residuals (such as `-2.91e-11` at a
+  `0%` Interest Rate) never render as `$-0.00`. Back this with a unit test
+  covering `0%` Interest Rate and tiny negative residuals.
