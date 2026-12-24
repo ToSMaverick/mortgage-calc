@@ -16,6 +16,7 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Ported |
 | **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Ported |
 | **[Gio 0.10](./gio)** | Go | Immediate Mode | GPU (Native) | Ported |
+| **[GoGPU (gogpu/ui 0.1)](./gogpu)** | Go | Retained Mode (Signals) | GPU (wgpu/Metal/Vulkan/DX12) | Ported |
 | **[Bubble Tea v2](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Ported |
 
 ## Features
@@ -45,7 +46,7 @@ that Wails embeds at compile time. Both `node_modules` and `dist` are ignored.
 - `mise run check:rust` checks formatting, runs Clippy with warnings denied,
   and tests egui, Iced, Dioxus, Slint and GPUI.
 - `mise run check:go` checks formatting, runs vet and golangci-lint, and tests
-  Bubble Tea, Gio and Wails.
+  Bubble Tea, Gio, GoGPU and Wails.
 - `mise run check:wails-frontend` runs Svelte diagnostics.
 - `mise run check:wails-version` verifies that the Wails Go module, CLI and
   frontend runtime pin the same exact version.
@@ -70,7 +71,7 @@ The Dioxus CLI (`dx`) is optional for desktop development.
 
 For GPUI, run these commands from `gpui/`. Append `--amortization --payments 24` to print the first two years of payments.
 
-### Go Versions (wails, gio, bubbletea)
+### Go Versions (wails, gio, gogpu, bubbletea)
 Ensure you have the Go toolchain installed.
 
 ```bash
@@ -112,7 +113,7 @@ Expanded with modern Rust (Dioxus, Slint) and .NET (Avalonia 11) implementations
 See the [Wails visual design reference](docs/design-reference.md) and
 [ADR 0002](docs/adr/0002-wails-visual-design-reference.md) for the unified
 desktop visual design across both themes (targeting egui, Iced, Dioxus, GPUI,
-Slint and Gio).
+Slint, Gio and GoGPU).
 
 ### Light Mode
 
