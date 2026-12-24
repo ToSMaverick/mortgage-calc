@@ -40,28 +40,35 @@ type mortgageUI struct {
 	gogpuApp *gogpu.App
 	uiApp    *app.App
 
-	shellWidth    float32
-	root          *rootShellWidget
-	themeSwitch   *themeSwitchWidget
-	scrollView    *scrollview.Widget
-	scheduleTable *datatable.Widget
-	scheduleBtn   *button.Widget
+	shellWidth        float32
+	root              *rootShellWidget
+	body              *dashboardBodyWidget
+	themeSwitch       *themeSwitchWidget
+	scrollView        *scrollview.Widget
+	scheduleCard      *panelCardWidget
+	scheduleTable     *datatable.Widget
+	scheduleBtn       *button.Widget
+	propSlider        *capturedSlider
+	numPaymentsSlider *capturedSlider
 
-	scrollYSig  state.Signal[float32]
-	rowCountSig state.Signal[int]
-	btnLabelSig state.Signal[string]
+	scrollYSig      state.Signal[float32]
+	tableScrollYSig state.Signal[float32]
+	rowCountSig     state.Signal[int]
+	btnLabelSig     state.Signal[string]
+	revealSchedule  bool
 }
 
 func newMortgageUI(initialDark bool, gogpuApp *gogpu.App, uiApp *app.App) *mortgageUI {
 	ui := &mortgageUI{
-		state:       newMortgageState(),
-		dark:        initialDark,
-		gogpuApp:    gogpuApp,
-		uiApp:       uiApp,
-		shellWidth:  windowWidth,
-		scrollYSig:  state.NewSignal[float32](0),
-		rowCountSig: state.NewSignal(defaultNumPayments),
-		btnLabelSig: state.NewSignal("Show Amortization Schedule"),
+		state:           newMortgageState(),
+		dark:            initialDark,
+		gogpuApp:        gogpuApp,
+		uiApp:           uiApp,
+		shellWidth:      windowWidth,
+		scrollYSig:      state.NewSignal[float32](0),
+		tableScrollYSig: state.NewSignal[float32](0),
+		rowCountSig:     state.NewSignal(defaultNumPayments),
+		btnLabelSig:     state.NewSignal("Show Amortization Schedule"),
 	}
 	ui.syncRowCount()
 	ui.root = ui.buildTree()
@@ -88,9 +95,39 @@ func (ui *mortgageUI) toggleDarkMode() {
 	ui.invalidate()
 }
 
+func scheduleTableHeight(rowCount int) float32 {
+	h := scheduleHeader + float32(rowCount)*scheduleRowHeight
+	if h > scheduleMaxHeight {
+		h = scheduleMaxHeight
+	}
+	if h < scheduleHeader+scheduleRowHeight {
+		h = scheduleHeader + scheduleRowHeight
+	}
+	return h
+}
+
+func clampScrollY(offset, contentH, viewportH float32) float32 {
+	maxY := contentH - viewportH
+	if maxY < 0 {
+		maxY = 0
+	}
+	if offset < 0 {
+		return 0
+	}
+	if offset > maxY {
+		return maxY
+	}
+	return offset
+}
+
 func (ui *mortgageUI) syncRowCount() {
 	count := visibleScheduleCount(ui.state.numPayments, len(ui.state.schedule))
 	ui.rowCountSig.Set(count)
+	tableH := scheduleTableHeight(count)
+	clamped := clampScrollY(ui.tableScrollYSig.Get(), float32(count)*scheduleRowHeight, tableH-scheduleHeader)
+	if clamped != ui.tableScrollYSig.Get() {
+		ui.tableScrollYSig.Set(clamped)
+	}
 }
 
 func (ui *mortgageUI) onInputsChanged() {
@@ -98,6 +135,9 @@ func (ui *mortgageUI) onInputsChanged() {
 	ui.syncRowCount()
 	if ui.scheduleTable != nil {
 		ui.scheduleTable.InvalidateData()
+	}
+	if ui.state.showAmortization && ui.body != nil {
+		ui.body.MarkNeedsLayout()
 	}
 	ui.invalidate()
 }
@@ -110,13 +150,18 @@ func (ui *mortgageUI) toggleSchedule() {
 		if ui.scheduleTable != nil {
 			ui.scheduleTable.InvalidateData()
 		}
-		// Scroll down to reveal the newly expanded schedule section.
-		ui.scrollYSig.Set(520)
+		// Reveal the schedule against the computed maxScrollY after layout.
+		ui.revealSchedule = true
 	} else {
 		ui.btnLabelSig.Set("Show Amortization Schedule")
+		ui.revealSchedule = false
 		ui.scrollYSig.Set(0)
 	}
-	ui.root.MarkNeedsLayout()
+	if ui.body != nil {
+		ui.body.MarkNeedsLayout()
+	} else if ui.root != nil {
+		ui.root.MarkNeedsLayout()
+	}
 	ui.invalidate()
 }
 
@@ -150,7 +195,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		).Gap(2)
 	}
 
-	propSlider := slider.New(
+	ui.propSlider = newCapturedSlider(
 		slider.Min(minPropertyValue),
 		slider.Max(maxPropertyValue),
 		slider.Step(stepPropertyVal),
@@ -174,7 +219,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		stepDownPayment,
 	)
 
-	rateSlider := slider.New(
+	rateSlider := newCapturedSlider(
 		slider.Min(0),
 		slider.Max(maxInterestRate),
 		slider.Step(stepInterestRate),
@@ -187,7 +232,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		slider.A11yHint("Interest Rate"),
 	)
 
-	termSlider := slider.New(
+	termSlider := newCapturedSlider(
 		slider.Min(minLoanTerm),
 		slider.Max(maxLoanTerm),
 		slider.Step(1),
@@ -204,7 +249,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		slider.A11yHint("Loan Term"),
 	)
 
-	taxSlider := slider.New(
+	taxSlider := newCapturedSlider(
 		slider.Min(0),
 		slider.Max(maxPropertyTax),
 		slider.Step(stepPropertyTax),
@@ -217,7 +262,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		slider.A11yHint("Property Tax"),
 	)
 
-	insSlider := slider.New(
+	insSlider := newCapturedSlider(
 		slider.Min(0),
 		slider.Max(maxHomeInsurance),
 		slider.Step(stepHomeInsurance),
@@ -230,7 +275,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		slider.A11yHint("Home Insurance"),
 	)
 
-	pmiSlider := slider.New(
+	pmiSlider := newCapturedSlider(
 		slider.Min(0),
 		slider.Max(maxPmiRate),
 		slider.Step(stepPmiRate),
@@ -243,7 +288,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		slider.A11yHint("PMI Rate"),
 	)
 
-	hoaSlider := slider.New(
+	hoaSlider := newCapturedSlider(
 		slider.Min(0),
 		slider.Max(maxHoaMonthly),
 		slider.Step(stepHoaMonthly),
@@ -258,7 +303,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 
 	leftContent := primitives.VBox(
 		newTextLabel(func() string { return "Loan Information" }, 18, 24, true, func() widget.Color { return ui.palette().Ink }, widget.TextAlignLeft),
-		makeSliderBlock("Property Value", "", func() string { return formatUSD(ui.state.propertyValue) }, propSlider),
+		makeSliderBlock("Property Value", "", func() string { return formatUSD(ui.state.propertyValue) }, ui.propSlider),
 		makeSliderBlock("Down Payment", "", func() string { return formatUSD(ui.state.downPayment) }, dpSlider),
 		newSummaryStrip(palFn, func() *mortgageState { return ui.state }),
 		makeSliderBlock("Interest Rate", "", func() string { return formatPercent(ui.state.interestRate, 3) }, rateSlider),
@@ -317,7 +362,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 	statsCard := newPanelCard(palFn, statsCardInner)
 
 	// --- Amortization Schedule panel (toggleable) ---
-	numPaymentsSlider := slider.New(
+	ui.numPaymentsSlider = newCapturedSlider(
 		slider.Min(minNumPayments),
 		slider.Max(maxNumPayments),
 		slider.Step(1),
@@ -335,6 +380,9 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 			if ui.scheduleTable != nil {
 				ui.scheduleTable.InvalidateData()
 			}
+			if ui.body != nil {
+				ui.body.MarkNeedsLayout()
+			}
 			ui.invalidate()
 		}),
 		slider.PainterOpt(sPainter),
@@ -349,6 +397,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 			{Key: "balance", Title: "Balance", Align: widget.TextAlignRight, MinWidth: 120},
 		}),
 		datatable.RowCountSignal(ui.rowCountSig),
+		datatable.ScrollYSignal(ui.tableScrollYSig),
 		datatable.RowHeight(scheduleRowHeight),
 		datatable.CellValue(func(row int, col string) string {
 			if row < 0 || row >= len(ui.state.schedule) {
@@ -376,7 +425,7 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 	schedCardInner := &scheduleCardContentWidget{
 		ui:      ui,
 		heading: newTextLabel(func() string { return "Amortization Schedule" }, 18, 24, true, func() widget.Color { return ui.palette().Ink }, widget.TextAlignLeft),
-		control: makeSliderBlock("Number of payments", "", func() string { return fmt.Sprintf("%d", ui.state.numPayments) }, numPaymentsSlider),
+		control: makeSliderBlock("Number of payments", "", func() string { return fmt.Sprintf("%d", ui.state.numPayments) }, ui.numPaymentsSlider),
 		table:   ui.scheduleTable,
 	}
 	schedCardInner.SetVisible(true)
@@ -386,24 +435,24 @@ func (ui *mortgageUI) buildTree() *rootShellWidget {
 		ps.SetParent(schedCardInner)
 	}
 	schedCardInner.table.SetParent(schedCardInner)
-	scheduleCard := newPanelCard(palFn, schedCardInner)
+	ui.scheduleCard = newPanelCard(palFn, schedCardInner)
 
-	body := &dashboardBodyWidget{
+	ui.body = &dashboardBodyWidget{
 		ui:           ui,
 		leftCard:     leftCard,
 		paymentCard:  paymentCard,
 		statsCard:    statsCard,
-		scheduleCard: scheduleCard,
+		scheduleCard: ui.scheduleCard,
 	}
-	body.SetVisible(true)
-	body.SetEnabled(true)
-	leftCard.SetParent(body)
-	paymentCard.SetParent(body)
-	statsCard.SetParent(body)
-	scheduleCard.SetParent(body)
+	ui.body.SetVisible(true)
+	ui.body.SetEnabled(true)
+	leftCard.SetParent(ui.body)
+	paymentCard.SetParent(ui.body)
+	statsCard.SetParent(ui.body)
+	ui.scheduleCard.SetParent(ui.body)
 
 	ui.scrollView = scrollview.New(
-		body,
+		ui.body,
 		scrollview.DirectionOpt(scrollview.Vertical),
 		scrollview.ScrollbarOpt(scrollview.ScrollbarAuto),
 		scrollview.ScrollYSignal(ui.scrollYSig),
@@ -473,6 +522,26 @@ func (r *rootShellWidget) Layout(ctx widget.Context, c geometry.Constraints) geo
 	}
 	svSize := widget.LayoutChild(r.scrollView, ctx, geometry.Tight(geometry.Sz(size.Width, scrollH)))
 	r.scrollView.SetBounds(geometry.FromPointSize(geometry.Pt(0, headerHeight), svSize))
+
+	// Clamp outer scrollY to actual content bounds and apply pending schedule reveal.
+	if r.ui.body != nil {
+		contentH := r.ui.body.Bounds().Height()
+		maxScroll := contentH - svSize.Height
+		if maxScroll < 0 {
+			maxScroll = 0
+		}
+		if r.ui.revealSchedule {
+			r.ui.revealSchedule = false
+			if r.ui.scrollYSig.Get() != maxScroll {
+				r.ui.scrollYSig.Set(maxScroll)
+			}
+		} else {
+			clamped := clampScrollY(r.ui.scrollYSig.Get(), contentH, svSize.Height)
+			if clamped != r.ui.scrollYSig.Get() {
+				r.ui.scrollYSig.Set(clamped)
+			}
+		}
+	}
 
 	r.SetBounds(geometry.FromPointSize(r.Position(), size))
 	return size
@@ -746,13 +815,7 @@ func (s *scheduleCardContentWidget) Layout(ctx widget.Context, c geometry.Constr
 	hdrSize := widget.LayoutChild(s.heading, ctx, geometry.Tight(geometry.Sz(innerW-ctrlW-20, 24)))
 
 	rowCount := visibleScheduleCount(s.ui.state.numPayments, len(s.ui.state.schedule))
-	tableH := scheduleHeader + float32(rowCount)*scheduleRowHeight
-	if tableH > scheduleMaxHeight {
-		tableH = scheduleMaxHeight
-	}
-	if tableH < scheduleHeader+scheduleRowHeight {
-		tableH = scheduleHeader + scheduleRowHeight
-	}
+	tableH := scheduleTableHeight(rowCount)
 	tableSize := widget.LayoutChild(s.table, ctx, geometry.Tight(geometry.Sz(innerW, tableH)))
 
 	topRowH := ctrlSize.Height

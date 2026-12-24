@@ -654,7 +654,8 @@ func (w *proportionalBarWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 		x2 := x + segW
 		switch i {
 		case 0:
-			// Left rounded cap.
+			// Clip left rounded cap to the segment so narrow segments cannot bleed right.
+			canvas.PushClip(geometry.NewRect(x1, b.Min.Y, segW, b.Height()))
 			capW := r
 			if capW > segW {
 				capW = segW
@@ -663,8 +664,10 @@ func (w *proportionalBarWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 			if x2 > x1+capW {
 				canvas.DrawRect(geometry.NewRect(x1+capW, b.Min.Y, x2-(x1+capW), b.Height()), seg.Color)
 			}
+			canvas.PopClip()
 		case len(active) - 1:
-			// Right rounded cap.
+			// Clip right rounded cap to the segment so narrow segments cannot bleed left.
+			canvas.PushClip(geometry.NewRect(x1, b.Min.Y, segW, b.Height()))
 			capW := r
 			if capW > segW {
 				capW = segW
@@ -673,6 +676,7 @@ func (w *proportionalBarWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 				canvas.DrawRect(geometry.NewRect(x1, b.Min.Y, (x2-capW)-x1, b.Height()), seg.Color)
 			}
 			canvas.DrawCircle(geometry.Pt(x2-r, midY), r, seg.Color)
+			canvas.PopClip()
 		default:
 			canvas.DrawRect(geometry.NewRect(x1, b.Min.Y, segW, b.Height()), seg.Color)
 		}
@@ -776,7 +780,12 @@ func (w *heroBannerWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 	}
 	pal := w.palette()
 	b := w.Bounds()
-	canvas.DrawRect(b, pal.Hero)
+	// Match the panel's 18px rounded top corners while keeping the bottom edge
+	// square against the breakdown section.
+	canvas.DrawRoundRect(b, pal.Hero, panelRadius)
+	if b.Height() > panelRadius {
+		canvas.DrawRect(geometry.NewRect(b.Min.X, b.Min.Y+panelRadius, b.Width(), b.Height()-panelRadius), pal.Hero)
+	}
 
 	tx := b.Min.X + panelPadX
 	ty := b.Min.Y + panelPadY
@@ -869,35 +878,74 @@ func (w *ruleWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 func (w *ruleWidget) Event(_ widget.Context, _ event.Event) bool { return false }
 func (w *ruleWidget) Children() []widget.Widget                  { return nil }
 
-// dynamicMaxSlider wraps a normalized slider.Widget ([0,1]) for Down Payment
-// so its upper bound tracks Property Value without losing keyboard stepping.
-type dynamicMaxSlider struct {
-	widget.WidgetBase
-	inner    *slider.Widget
-	getMax   func() float64
-	getValue func() float64
-	setValue func(float64)
-	step     float64
+// captureContext intercepts PointerCapturer calls from an inner slider so
+// app.Window captures the wrapper instead of the inner widget, allowing the
+// wrapper to translate captured window-space pointer coordinates before
+// forwarding them to slider.Widget.
+type captureContext struct {
+	widget.Context
+	target    widget.Widget
+	base      widget.PointerCapturer
+	onCapture func(bool)
 }
 
-func newDynamicMaxSlider(painter slider.Painter, getMax, getValue func() float64, setValue func(float64), step float64) *dynamicMaxSlider {
-	d := &dynamicMaxSlider{
-		getMax:   getMax,
-		getValue: getValue,
-		setValue: setValue,
-		step:     step,
+func (c *captureContext) CapturePointer(_ widget.Widget) {
+	if c.onCapture != nil {
+		c.onCapture(true)
 	}
-	d.SetVisible(true)
-	d.SetEnabled(true)
-	d.inner = slider.New(
+	c.base.CapturePointer(c.target)
+}
+
+func (c *captureContext) ReleasePointer(_ widget.Widget) {
+	if c.onCapture != nil {
+		c.onCapture(false)
+	}
+	c.base.ReleasePointer(c.target)
+}
+
+// capturedSlider wraps slider.Widget so captured pointer events delivered in
+// untranslated window coordinates by app.Window.HandleEvent are mapped back
+// into the inner slider's local coordinate space. It also supports an optional
+// dynamic upper bound (used by Down Payment to track Property Value).
+type capturedSlider struct {
+	widget.WidgetBase
+	inner     *slider.Widget
+	capturing bool
+
+	dynamicMax bool
+	getMax     func() float64
+	getValue   func() float64
+	setValue   func(float64)
+	step       float64
+}
+
+func newCapturedSlider(opts ...slider.Option) *capturedSlider {
+	s := &capturedSlider{inner: slider.New(opts...)}
+	s.SetVisible(true)
+	s.SetEnabled(true)
+	s.inner.SetParent(s)
+	return s
+}
+
+func newDynamicMaxSlider(painter slider.Painter, getMax, getValue func() float64, setValue func(float64), step float64) *capturedSlider {
+	s := &capturedSlider{
+		dynamicMax: true,
+		getMax:     getMax,
+		getValue:   getValue,
+		setValue:   setValue,
+		step:       step,
+	}
+	s.SetVisible(true)
+	s.SetEnabled(true)
+	s.inner = slider.New(
 		slider.Min(0),
 		slider.Max(1),
 		slider.ValueFn(func() float32 {
-			maxVal := d.getMax()
+			maxVal := s.getMax()
 			if maxVal <= 0 {
 				return 0
 			}
-			frac := d.getValue() / maxVal
+			frac := s.getValue() / maxVal
 			if frac < 0 {
 				frac = 0
 			}
@@ -907,16 +955,16 @@ func newDynamicMaxSlider(painter slider.Painter, getMax, getValue func() float64
 			return float32(frac)
 		}),
 		slider.OnChange(func(frac float32) {
-			maxVal := d.getMax()
+			maxVal := s.getMax()
 			raw := float64(frac) * maxVal
-			snapped := snapToStep(raw, 0, maxVal, d.step)
-			d.setValue(snapped)
+			snapped := snapToStep(raw, 0, maxVal, s.step)
+			s.setValue(snapped)
 		}),
 		slider.PainterOpt(painter),
 		slider.A11yHint("Down Payment"),
 	)
-	d.inner.SetParent(d)
-	return d
+	s.inner.SetParent(s)
+	return s
 }
 
 func snapToStep(val, minVal, maxVal, step float64) float64 {
@@ -939,60 +987,85 @@ func snapToStep(val, minVal, maxVal, step float64) float64 {
 	return snapped
 }
 
-func (d *dynamicMaxSlider) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
-	size := widget.LayoutChild(d.inner, ctx, c)
-	d.inner.SetBounds(geometry.FromPointSize(geometry.Point{}, size))
-	d.SetBounds(geometry.FromPointSize(d.Position(), size))
+func (s *capturedSlider) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
+	size := widget.LayoutChild(s.inner, ctx, c)
+	s.inner.SetBounds(geometry.FromPointSize(geometry.Point{}, size))
+	s.SetBounds(geometry.FromPointSize(s.Position(), size))
 	return size
 }
 
-func (d *dynamicMaxSlider) Draw(ctx widget.Context, canvas widget.Canvas) {
-	if !d.IsVisible() {
+func (s *capturedSlider) Draw(ctx widget.Context, canvas widget.Canvas) {
+	if !s.IsVisible() {
 		return
 	}
-	canvas.PushTransform(d.Bounds().Min)
-	widget.StampScreenOrigin(d.inner, canvas)
-	d.inner.Draw(ctx, canvas)
+	canvas.PushTransform(s.Bounds().Min)
+	widget.StampScreenOrigin(s.inner, canvas)
+	s.inner.Draw(ctx, canvas)
 	canvas.PopTransform()
 }
 
-func (d *dynamicMaxSlider) Event(ctx widget.Context, ev event.Event) bool {
-	if !d.IsVisible() || !d.IsEnabled() {
+func (s *capturedSlider) Event(ctx widget.Context, ev event.Event) bool {
+	if !s.IsVisible() || !s.IsEnabled() {
 		return false
 	}
-	if ke, ok := ev.(*event.KeyEvent); ok && d.inner.IsFocused() && (ke.KeyType == event.KeyPress || ke.KeyType == event.KeyRepeat) {
-		cur := d.getValue()
-		maxVal := d.getMax()
-		switch ke.Key {
-		case event.KeyRight, event.KeyUp:
-			d.setValue(snapToStep(cur+d.step, 0, maxVal, d.step))
-			return true
-		case event.KeyLeft, event.KeyDown:
-			d.setValue(snapToStep(cur-d.step, 0, maxVal, d.step))
-			return true
-		case event.KeyPageUp:
-			d.setValue(snapToStep(cur+d.step*10, 0, maxVal, d.step))
-			return true
-		case event.KeyPageDown:
-			d.setValue(snapToStep(cur-d.step*10, 0, maxVal, d.step))
-			return true
-		case event.KeyHome:
-			d.setValue(0)
-			return true
-		case event.KeyEnd:
-			d.setValue(maxVal)
-			return true
+	if s.dynamicMax {
+		if ke, ok := ev.(*event.KeyEvent); ok && s.inner.IsFocused() && (ke.KeyType == event.KeyPress || ke.KeyType == event.KeyRepeat) {
+			cur := s.getValue()
+			maxVal := s.getMax()
+			switch ke.Key {
+			case event.KeyRight, event.KeyUp:
+				s.setValue(snapToStep(cur+s.step, 0, maxVal, s.step))
+				return true
+			case event.KeyLeft, event.KeyDown:
+				s.setValue(snapToStep(cur-s.step, 0, maxVal, s.step))
+				return true
+			case event.KeyPageUp:
+				s.setValue(snapToStep(cur+s.step*10, 0, maxVal, s.step))
+				return true
+			case event.KeyPageDown:
+				s.setValue(snapToStep(cur-s.step*10, 0, maxVal, s.step))
+				return true
+			case event.KeyHome:
+				s.setValue(0)
+				return true
+			case event.KeyEnd:
+				s.setValue(maxVal)
+				return true
+			}
 		}
 	}
+
+	innerCtx := ctx
+	if pc, ok := ctx.(widget.PointerCapturer); ok {
+		innerCtx = &captureContext{
+			Context: ctx,
+			target:  s,
+			base:    pc,
+			onCapture: func(active bool) {
+				s.capturing = active
+			},
+		}
+	}
+
 	if me, ok := ev.(*event.MouseEvent); ok {
 		local := *me
-		local.Position = me.Position.Sub(d.Bounds().Min)
-		return d.inner.Event(ctx, &local)
+		if s.capturing && (me.MouseType == event.MouseMove || me.MouseType == event.MouseRelease || me.MouseType == event.MousePress) {
+			// Captured events arrive in untranslated window coordinates from
+			// app.Window.HandleEvent; map back into inner slider coordinates.
+			local.Position = me.Position.Sub(s.inner.ScreenOrigin()).Add(s.inner.Bounds().Min)
+		} else {
+			local.Position = me.Position.Sub(s.Bounds().Min)
+		}
+		consumed := s.inner.Event(innerCtx, &local)
+		if me.MouseType == event.MouseRelease && me.Buttons == 0 {
+			s.capturing = false
+		}
+		return consumed
 	}
-	return d.inner.Event(ctx, ev)
+	return s.inner.Event(innerCtx, ev)
 }
 
-func (d *dynamicMaxSlider) Children() []widget.Widget { return []widget.Widget{d.inner} }
+func (s *capturedSlider) Children() []widget.Widget { return []widget.Widget{s.inner} }
 
 // panelCardWidget renders a theme-aware opaque panel with 18px corners, 1px
 // border, subtle drop shadow, and clipped child content.
