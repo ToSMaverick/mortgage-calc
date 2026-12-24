@@ -1,360 +1,409 @@
-use iced::widget::{
-    button, column, container, row, rule, scrollable, slider, space, text, toggler,
-};
-use iced::{Alignment, Color, Element, Length, Theme};
+mod controls;
+mod display;
+mod style;
 
 use crate::calculator::MortgageCalculator;
 use crate::models::{MortgageInputs, MortgagePayment};
+use controls::{
+    Control,
+    Control::{Appearance, Schedule},
+    Input,
+    Input::*,
+};
+use display::{portions, usd};
+use iced::keyboard::key::Named;
+use iced::widget::{button, column, container, responsive, row, scrollable, space, text, toggler};
+use iced::{Center, Color, Element, Fill, Font, Length, Theme, border, font};
+use style::Colors;
+
+type View = Element<'static, Message>;
 
 pub struct MortgageCalculatorApp {
     inputs: MortgageInputs,
     payment: MortgagePayment,
     show_amortization: bool,
     num_amortization_entries: f64,
-    theme: Theme,
+    dark: bool,
+    focus: Option<Control>,
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    PropertyValueChanged(f64),
-    DownPaymentChanged(f64),
-    InterestRateChanged(f64),
-    LoanTermChanged(f64),
-    PropertyTaxChanged(f64),
-    HomeInsuranceChanged(f64),
-    PmiRateChanged(f64),
-    HoaMonthlyChanged(f64),
-    ToggleAmortization(bool),
-    AmortizationEntriesChanged(f64),
+    Change(Input, f64),
     ToggleTheme(bool),
+    ToggleSchedule,
+    Key(Named, bool),
 }
 
 impl MortgageCalculatorApp {
     pub fn new() -> Self {
         let inputs = MortgageInputs::default();
-        let payment = MortgageCalculator::calculate_payment(&inputs);
-
-        // Detect system theme
-        let theme = match dark_light::detect() {
-            Ok(dark_light::Mode::Dark) => Theme::Dark,
-            _ => Theme::Light,
-        };
-
         Self {
+            payment: MortgageCalculator::calculate_payment(&inputs),
             inputs,
-            payment,
             show_amortization: false,
-            num_amortization_entries: 12.0,
-            theme,
+            num_amortization_entries: 12.,
+            dark: matches!(dark_light::detect(), Ok(dark_light::Mode::Dark)),
+            focus: None,
         }
+    }
+
+    fn colors(&self) -> Colors {
+        if self.dark { style::DARK } else { style::LIGHT }
     }
 
     pub fn theme(&self) -> Theme {
-        self.theme.clone()
-    }
-
-    pub fn update(&mut self, message: Message) {
-        match message {
-            Message::PropertyValueChanged(value) => self.inputs.property_value = value,
-            Message::DownPaymentChanged(value) => self.inputs.down_payment = value,
-            Message::InterestRateChanged(value) => self.inputs.interest_rate = value,
-            Message::LoanTermChanged(value) => self.inputs.loan_term_years = value as u32,
-            Message::PropertyTaxChanged(value) => self.inputs.property_tax_annual = value,
-            Message::HomeInsuranceChanged(value) => self.inputs.home_insurance_annual = value,
-            Message::PmiRateChanged(value) => self.inputs.pmi_rate = value,
-            Message::HoaMonthlyChanged(value) => self.inputs.hoa_monthly = value,
-            Message::ToggleAmortization(value) => self.show_amortization = value,
-            Message::AmortizationEntriesChanged(value) => self.num_amortization_entries = value,
-            Message::ToggleTheme(is_dark) => {
-                self.theme = if is_dark { Theme::Dark } else { Theme::Light };
-            }
-        }
-
-        // Helper logic from original:
-        // Ensure loan amount is correctly calculated from property value and down payment
-        // Note: In the original, down payment slider max was property value.
-        // We should ensure down payment doesn't exceed property value if property value drops.
-        if self.inputs.down_payment > self.inputs.property_value {
-            self.inputs.down_payment = self.inputs.property_value;
-        }
-
-        self.inputs.loan_amount = self.inputs.property_value - self.inputs.down_payment;
-
-        // Recalculate the monthly payment
-        self.payment = MortgageCalculator::calculate_payment(&self.inputs);
+        self.colors().theme()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let title = text("Mortgage Calculator").size(30);
-
-        let theme_toggler = toggler(self.theme == Theme::Dark)
-            .label("Dark Mode")
-            .on_toggle(Message::ToggleTheme)
-            .width(Length::Shrink);
-
-        let header = row![title, space::horizontal(), theme_toggler].align_y(Alignment::Center);
-
-        // Input Panel
-        let loan_info_title = text("Loan Information").size(24);
-
-        // Helper to create labeled sliders
-        let slider_row = |label: String, value, range, step, message_fn: fn(f64) -> Message| {
-            column![text(label), slider(range, value, message_fn).step(step)].spacing(5)
-        };
-
-        let down_payment_percent = if self.inputs.property_value > 0.0 {
-            self.inputs.down_payment / self.inputs.property_value * 100.0
-        } else {
-            0.0
-        };
-
-        let loan_inputs = column![
-            slider_row(
-                format!("Property Value: ${:.2}", self.inputs.property_value),
-                self.inputs.property_value,
-                50_000.0..=2_000_000.0,
-                5_000.0,
-                Message::PropertyValueChanged
-            ),
-            slider_row(
-                format!("Down Payment: ${:.2}", self.inputs.down_payment),
-                self.inputs.down_payment,
-                0.0..=self.inputs.property_value,
-                5_000.0,
-                Message::DownPaymentChanged
-            ),
-            text(format!("Down Payment (%): {:.1}%", down_payment_percent)),
-            text(format!("Loan Amount: ${:.2}", self.inputs.loan_amount)),
-            slider_row(
-                format!("Interest Rate: {:.3}%", self.inputs.interest_rate),
-                self.inputs.interest_rate,
-                0.0..=15.0,
-                0.125,
-                Message::InterestRateChanged
-            ),
-            slider_row(
-                format!("Loan Term: {} years", self.inputs.loan_term_years),
-                self.inputs.loan_term_years as f64,
-                1.0..=40.0,
-                1.0,
-                Message::LoanTermChanged
-            ),
-        ]
-        .spacing(10)
-        .padding(10);
-
-        let additional_costs_title = text("Additional Costs").size(24);
-        let additional_costs = column![
-            slider_row(
-                format!(
-                    "Property Tax ($/year): ${:.2}",
-                    self.inputs.property_tax_annual
-                ),
-                self.inputs.property_tax_annual,
-                0.0..=20_000.0,
-                100.0,
-                Message::PropertyTaxChanged
-            ),
-            slider_row(
-                format!(
-                    "Home Insurance ($/year): ${:.2}",
-                    self.inputs.home_insurance_annual
-                ),
-                self.inputs.home_insurance_annual,
-                0.0..=5_000.0,
-                50.0,
-                Message::HomeInsuranceChanged
-            ),
-            slider_row(
-                format!("PMI Rate: {:.2}%", self.inputs.pmi_rate),
-                self.inputs.pmi_rate,
-                0.0..=2.0,
-                0.01,
-                Message::PmiRateChanged
-            ),
-            slider_row(
-                format!("HOA Fees ($/month): ${:.2}", self.inputs.hoa_monthly),
-                self.inputs.hoa_monthly,
-                0.0..=1_000.0,
-                10.0,
-                Message::HoaMonthlyChanged
-            ),
-        ]
-        .spacing(10)
-        .padding(10);
-
-        // Results Panel
-        let results_title = text("Monthly Payment Breakdown").size(24);
-
-        let total_payment_text = text(format!("${:.2}", self.payment.total_monthly))
-            .size(40)
-            .color(Color::from_rgb(0.0, 0.5, 0.0)); // Green-ish
-
-        let payment_breakdown = column![
-            row![
-                text("Principal & Interest:"),
+        responsive(|size| {
+            let compact = size.width <= 950.;
+            let side = if compact { 16 } else { 28 };
+            let pad = if compact { 16 } else { 24 };
+            let c = self.colors();
+            let switch = toggler(self.dark)
+                .size(22)
+                .on_toggle(Message::ToggleTheme)
+                .style(move |theme, status| c.switch(theme, status));
+            let header = row![
+                bold("Mortgage Calculator").size(23),
                 space::horizontal(),
-                text(format!("${:.2}", self.payment.principal_interest))
-            ],
-            row![
-                text("Property Tax:"),
-                space::horizontal(),
-                text(format!("${:.2}", self.payment.property_tax))
-            ],
-            row![
-                text("Home Insurance:"),
-                space::horizontal(),
-                text(format!("${:.2}", self.payment.home_insurance))
-            ],
-            if self.payment.pmi > 0.0 {
+                body("Dark Mode"),
+                space().width(6),
+                self.outline(Appearance, switch)
+            ]
+            .align_y(Center)
+            .height(72);
+            let mut page = column![
                 row![
-                    text("Private Mortgage Insurance:"),
-                    space::horizontal(),
-                    text(format!("${:.2}", self.payment.pmi))
+                    self.inputs_panel(pad),
+                    column![self.payment_panel(pad), self.statistics(pad)]
+                        .spacing(20)
+                        .width(Fill)
                 ]
-            } else {
-                row![space().height(0.0)]
-            },
-            if self.payment.hoa > 0.0 {
-                row![
-                    text("HOA Fees:"),
-                    space::horizontal(),
-                    text(format!("${:.2}", self.payment.hoa))
-                ]
-            } else {
-                row![space().height(0.0)]
+                .spacing(20)
+            ]
+            .spacing(20);
+            if self.show_amortization {
+                page = page.push(self.schedule(pad));
             }
-        ]
-        .spacing(5);
-
-        // Stats
-        let ltv =
-            MortgageCalculator::calculate_ltv(self.inputs.property_value, self.inputs.loan_amount);
-        let total_cost = MortgageCalculator::calculate_total_cost(
-            self.inputs.loan_amount,
-            self.payment.principal_interest,
-            self.inputs.loan_term_years,
-        );
-        let total_interest = total_cost - self.inputs.loan_amount;
-
-        let loan_stats = column![
-            text("Loan Statistics").size(20).width(Length::Fill),
-            row![
-                text("Loan-to-Value Ratio:"),
-                space::horizontal(),
-                text(format!("{:.1}%", ltv))
-            ],
-            row![
-                text("Total Loan Cost:"),
-                space::horizontal(),
-                text(format!("${:.2}", total_cost))
-            ],
-            row![
-                text("Total Interest Paid:"),
-                space::horizontal(),
-                text(format!("${:.2}", total_interest))
-            ],
-        ]
-        .spacing(5);
-
-        let mut content = column![
-            header,
-            space().height(20),
-            row![
-                column![
-                    loan_info_title,
-                    loan_inputs,
-                    space().height(20),
-                    additional_costs_title,
-                    additional_costs
-                ]
-                .width(Length::FillPortion(1)),
-                space().width(40),
-                column![
-                    results_title,
+            column![
+                container(container(header).max_width(1200).padding([0, side])).center_x(Fill),
+                scrollable(
                     container(
-                        column![text("Total Monthly Payment"), total_payment_text]
-                            .align_x(Alignment::Center)
+                        container(page)
+                            .max_width(1200)
+                            .padding(iced::Padding::new(0.).horizontal(side as f32).bottom(24))
                     )
-                    .center_x(Length::Fill),
-                    container(rule::horizontal(1)).padding([4, 0]),
-                    payment_breakdown,
-                    container(rule::horizontal(1)).padding([4, 0]),
-                    loan_stats,
-                    space().height(20),
-                    button(if self.show_amortization {
-                        "Hide Amortization Schedule"
-                    } else {
-                        "Show Amortization Schedule"
-                    })
-                    .on_press(Message::ToggleAmortization(!self.show_amortization))
-                ]
-                .width(Length::FillPortion(1))
-            ]
-        ]
-        .spacing(10)
-        .padding(20)
-        .max_width(1000);
-
-        if self.show_amortization {
-            let schedule = MortgageCalculator::generate_amortization_schedule(
-                self.inputs.loan_amount,
-                self.inputs.interest_rate,
-                self.inputs.loan_term_years,
-            );
-
-            let schedule_controls = row![
-                text("Number of payments to show:"),
-                slider(
-                    1.0..=360.0,
-                    self.num_amortization_entries,
-                    Message::AmortizationEntriesChanged
+                    .center_x(Fill)
                 )
-                .step(12.0)
-                .width(Length::Fixed(200.0)),
-                text(format!("{}", self.num_amortization_entries))
+                .id("page")
             ]
-            .spacing(10)
-            .align_y(Alignment::Center);
+            .into()
+        })
+        .into()
+    }
 
-            // Create a simple table-like structure using rows
-            let header_row = row![
-                text("Pmt #").width(Length::FillPortion(1)),
-                text("Payment").width(Length::FillPortion(2)),
-                text("Principal").width(Length::FillPortion(2)),
-                text("Interest").width(Length::FillPortion(2)),
-                text("Balance").width(Length::FillPortion(2)),
-            ];
+    fn inputs_panel(&self, pad: u16) -> View {
+        let c = self.colors();
+        let i = &self.inputs;
+        let summary = container(
+            row![
+                body("Down Payment").size(13).color(c.muted),
+                bold(format!("{:.1}%", i.down_payment / i.property_value * 100.))
+                    .size(13)
+                    .color(c.accent),
+                space::horizontal(),
+                body("Loan Amount").size(13).color(c.muted),
+                bold(usd(i.loan_amount)).size(13).color(c.accent)
+            ]
+            .spacing(6)
+            .align_y(Center)
+            .height(22),
+        )
+        .padding([9, 12])
+        .style(move |_| container::background(c.tint).border(border::rounded(9)));
+        let content = column![
+            container(heading("Loan Information")).padding([0, 6]),
+            space().height(9),
+            self.input(Property),
+            space().height(4),
+            self.input(Down),
+            container(summary).padding([9, 6]),
+            self.input(Rate),
+            space().height(4),
+            self.input(Term),
+            container(divider(c)).padding([10, 6]),
+            container(heading("Additional Costs")).padding([6, 6]),
+            space().height(4),
+            self.input(Tax),
+            space().height(4),
+            self.input(Insurance),
+            space().height(4),
+            self.input(Pmi),
+            space().height(4),
+            self.input(Hoa)
+        ];
+        container(content)
+            .width(Fill)
+            .padding(
+                iced::Padding::new(20.)
+                    .horizontal((pad - 6) as f32)
+                    .bottom(14),
+            )
+            .style(move |_| c.panel())
+            .into()
+    }
 
-            let entries_to_show = self.num_amortization_entries as usize;
-            let mut rows = column![header_row].spacing(5);
-
-            for entry in schedule.iter().take(entries_to_show) {
-                rows = rows.push(
-                    row![
-                        text(entry.payment_number.to_string()).width(Length::FillPortion(1)),
-                        text(format!("${:.2}", entry.payment_amount)).width(Length::FillPortion(2)),
-                        text(format!("${:.2}", entry.principal_payment))
-                            .width(Length::FillPortion(2)),
-                        text(format!("${:.2}", entry.interest_payment))
-                            .width(Length::FillPortion(2)),
-                        text(format!("${:.2}", entry.remaining_balance))
-                            .width(Length::FillPortion(2)),
-                    ]
-                    .spacing(5),
+    fn payment_panel(&self, pad: u16) -> View {
+        let c = self.colors();
+        let p = &self.payment;
+        let hero = container(
+            column![
+                bold("Total Monthly Payment")
+                    .size(16)
+                    .height(24)
+                    .align_y(Center),
+                bold(usd(p.total_monthly))
+                    .size(44)
+                    .height(54)
+                    .align_y(Center)
+            ]
+            .spacing(6),
+        )
+        .width(Fill)
+        .padding([20, pad])
+        .style(move |_| {
+            container::background(c.hero)
+                .color(Color::WHITE)
+                .border(border::rounded(border::top(18)))
+        });
+        let entries = [
+            ("Principal & Interest", p.principal_interest, c.accent),
+            ("Property Tax", p.property_tax, c.tax),
+            ("Home Insurance", p.home_insurance, c.insurance),
+            ("PMI", p.pmi, c.pmi),
+            ("HOA Fee", p.hoa, c.hoa),
+        ];
+        let weights = portions(entries.map(|(_, v, _)| v));
+        let mut bar = row![];
+        let mut rows = column![];
+        for (index, (label, value, color)) in entries.into_iter().enumerate() {
+            if weights[index] > 0 {
+                let first = weights[..index].iter().all(|&w| w == 0);
+                let last = weights[index + 1..].iter().all(|&w| w == 0);
+                let radius =
+                    border::left(if first { 5 } else { 0 }).right(if last { 5 } else { 0 });
+                bar = bar.push(
+                    container(space())
+                        .width(Length::FillPortion(weights[index]))
+                        .height(10)
+                        .style(move |_| {
+                            container::background(color).border(border::rounded(radius))
+                        }),
                 );
             }
-
-            content = content.push(
-                column![
-                    text("Amortization Schedule").size(24),
-                    schedule_controls,
-                    scrollable(rows).height(Length::Fixed(300.0))
-                ]
-                .spacing(10),
-            );
+            if index > 0 {
+                rows = rows.push(divider(c));
+            }
+            rows = rows.push(detail(c, label, usd(value), Some(color)));
         }
+        let track = container(bar)
+            .width(Fill)
+            .height(10)
+            .style(move |_| container::background(c.line).border(border::rounded(5)));
+        let breakdown = column![
+            heading("Monthly Payment Breakdown"),
+            space().height(14),
+            track,
+            space().height(10),
+            rows
+        ]
+        .padding([20, pad]);
+        container(column![hero, breakdown])
+            .width(Fill)
+            .style(move |_| c.panel())
+            .into()
+    }
 
-        scrollable(container(content).center_x(Length::Fill)).into()
+    fn statistics(&self, pad: u16) -> View {
+        let i = &self.inputs;
+        let c = self.colors();
+        let ltv = MortgageCalculator::calculate_ltv(i.property_value, i.loan_amount);
+        let cost = MortgageCalculator::calculate_total_cost(
+            i.loan_amount,
+            self.payment.principal_interest,
+            i.loan_term_years,
+        );
+        let label = if self.show_amortization {
+            "Hide Amortization Schedule  ⌃"
+        } else {
+            "Show Amortization Schedule  ⌄"
+        };
+        let toggle = button(bold(label).center().width(Fill).height(Fill))
+            .height(44)
+            .width(Fill)
+            .on_press(Message::ToggleSchedule)
+            .style(move |_, status| c.button(status));
+        let rows = column![
+            heading("Loan Statistics"),
+            space().height(10),
+            detail(c, "Loan-to-Value (LTV)", format!("{ltv:.1}%"), None),
+            divider(c),
+            detail(c, "Total Loan Cost", usd(cost), None),
+            divider(c),
+            detail(c, "Total Interest", usd(cost - i.loan_amount), None),
+        ]
+        .padding([0, 6]);
+        container(column![
+            rows,
+            space().height(10),
+            self.outline(Schedule, toggle)
+        ])
+        .padding(
+            iced::Padding::new(20.)
+                .horizontal((pad - 6) as f32)
+                .bottom(14),
+        )
+        .style(move |_| c.panel())
+        .width(Fill)
+        .into()
+    }
+
+    fn schedule(&self, pad: u16) -> View {
+        let c = self.colors();
+        let i = &self.inputs;
+        let controls = row![
+            heading("Amortization Schedule"),
+            space::horizontal(),
+            container(self.input(Count)).width(288)
+        ]
+        .align_y(Center);
+        let header = table_row(
+            ["Payment #", "Payment", "Principal", "Interest", "Balance"].map(String::from),
+            c.tint,
+            true,
+        );
+        let entries = MortgageCalculator::generate_amortization_schedule(
+            i.loan_amount,
+            i.interest_rate,
+            i.loan_term_years,
+        );
+        let mut rows = column![];
+        for entry in entries.iter().take(self.num_amortization_entries as usize) {
+            let cells = [
+                entry.payment_number.to_string(),
+                usd(entry.payment_amount),
+                usd(entry.principal_payment),
+                usd(entry.interest_payment),
+                usd(entry.remaining_balance),
+            ];
+            let fill = if entry.payment_number % 2 == 0 {
+                c.canvas
+            } else {
+                c.panel
+            };
+            rows = rows.push(iced::widget::hover(
+                table_row(cells.clone(), fill, false),
+                table_row(cells, c.tint, false),
+            ));
+        }
+        let table = container(scrollable(rows).id("payments")).max_height(320);
+        container(column![controls, space().height(16), header, table])
+            .width(Fill)
+            .padding([20, pad])
+            .style(move |_| c.panel())
+            .into()
+    }
+}
+
+fn table_row(cells: [String; 5], fill: Color, header: bool) -> View {
+    let mut line = row![];
+    for (index, value) in cells.into_iter().enumerate() {
+        let label = if header { bold(value) } else { body(value) };
+        line =
+            line.push(
+                label
+                    .width(Fill)
+                    .align_x(if index == 0 { iced::Left } else { iced::Right }),
+            );
+    }
+    container(line.height(22).align_y(Center))
+        .padding([9, 14])
+        .style(move |_| container::background(fill))
+        .into()
+}
+
+fn divider(c: Colors) -> View {
+    container(space())
+        .width(Fill)
+        .height(1)
+        .style(move |_| container::background(c.line))
+        .into()
+}
+
+fn detail(c: Colors, label: &'static str, value: String, dot: Option<Color>) -> View {
+    let mut line = row![];
+    if let Some(color) = dot {
+        line = line.push(
+            container(space())
+                .width(10)
+                .height(10)
+                .style(move |_| container::background(color).border(border::rounded(5))),
+        );
+    }
+    line.push(body(label).color(c.muted))
+        .push(space::horizontal())
+        .push(bold(value))
+        .spacing(10)
+        .height(36)
+        .align_y(Center)
+        .into()
+}
+
+const UI_FONT: Font = if cfg!(target_os = "macos") {
+    Font::with_name("Helvetica Neue")
+} else if cfg!(target_os = "windows") {
+    Font::with_name("Segoe UI")
+} else {
+    Font::DEFAULT
+};
+
+fn body(value: impl Into<String>) -> text::Text<'static> {
+    text(value.into()).size(15).font(Font {
+        weight: font::Weight::Medium,
+        ..UI_FONT
+    })
+}
+
+fn bold(value: impl Into<String>) -> text::Text<'static> {
+    body(value).font(Font {
+        weight: font::Weight::Bold,
+        ..UI_FONT
+    })
+}
+
+fn heading(label: &'static str) -> text::Text<'static> {
+    bold(label).size(18).height(24).align_y(Center)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_reaches_schedule_and_respects_payment_limits() {
+        let mut app = MortgageCalculatorApp::new();
+        let _ = app.update(Message::Key(Named::Tab, true));
+        let _ = app.update(Message::Key(Named::Enter, false));
+        assert!(app.show_amortization);
+        let _ = app.update(Message::Key(Named::Tab, false));
+        assert_eq!(app.num_amortization_entries, 12.);
+        let _ = app.update(Message::Key(Named::End, false));
+        let _ = app.update(Message::Key(Named::ArrowRight, false));
+        assert_eq!(app.num_amortization_entries, 480.);
+        let _ = app.update(Message::Key(Named::Home, false));
+        assert_eq!(app.num_amortization_entries, 1.);
     }
 }
