@@ -16,29 +16,20 @@ import (
 var (
 	logoStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#01BE94")).
-			Bold(true).
-			MarginBottom(1)
+			Bold(true)
 
 	headerStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#74B9FF")).
-			Bold(true).
-			MarginTop(1).
-			MarginBottom(1)
+			Bold(true)
 
 	focusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#0984E3"))
 
-	docStyle = lipgloss.NewStyle().Margin(1, 2)
-
-	resultBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("#01BE94")).
-			Padding(1, 2).
-			MarginTop(1)
-
-	helpStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("241")).MarginTop(1)
+	panelStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#01BE94")).Padding(0, 1)
+	helpStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 )
 
 type model struct {
+	width, height int
 	inputs        []textinput.Model
 	focusIndex    int
 	calculator    CalculatorService
@@ -48,11 +39,13 @@ type model struct {
 	totalInterest float64
 	totalCost     float64
 	showAmort     bool
+	compact       bool
 	table         table.Model
 }
 
 func initialModel() model {
 	m := model{
+		width: 80, height: 24,
 		inputs: make([]textinput.Model, 8),
 	}
 
@@ -106,22 +99,10 @@ func initialModel() model {
 }
 
 func (m *model) initTable() {
-	columns := []table.Column{
-		{Title: "Pmt #", Width: 6},
-		{Title: "Payment", Width: 12},
-		{Title: "Principal", Width: 12},
-		{Title: "Interest", Width: 12},
-		{Title: "Balance", Width: 15},
-	}
-
-	t := table.New(
-		table.WithColumns(columns),
-		table.WithFocused(true),
-		table.WithHeight(10),
-	)
-
+	t := table.New()
 	s := table.DefaultStyles()
-	s.Header = s.Header.
+	s.Cell = s.Cell.Padding(0, 0, 0, 1)
+	s.Header = s.Header.Padding(0, 0, 0, 1).
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.Color("240")).
 		BorderBottom(true).
@@ -133,7 +114,41 @@ func (m *model) initTable() {
 	t.SetStyles(s)
 
 	m.table = t
-	m.updateTableData()
+	m.resizeTable()
+}
+
+// Below 50 columns, show the currency once in the schedule heading.
+func (m model) narrowSchedule() bool { return m.width < 50 }
+
+func (m *model) resizeTable() {
+	const headerLines = 2 // column titles and underline
+	width := max(10, m.width-2)
+	available := width - 5 // one space before each cell
+	columns := []table.Column{{Title: "Pmt #"}, {Title: "Payment"}, {Title: "Principal"}, {Title: "Interest"}, {Title: "Balance"}}
+	// Allocate 10%, 21%, 21%, 21%, 27% without losing rounding remainders.
+	start := 0
+	for i, percent := range []int{10, 31, 52, 73, 100} {
+		end := available * percent / 100
+		columns[i].Width = end - start
+		start = end
+	}
+	if m.narrowSchedule() {
+		columns[0].Title = "#"
+		columns[2].Title = "Princ."
+		columns[3].Title = "Int."
+	}
+	m.table.SetColumns(columns)
+	m.table.SetWidth(width)
+	height := m.height - 2 // schedule title and help
+	remaining := height - lipgloss.Height(m.calculatorView())
+	m.compact = remaining-headerLines < 6
+	if !m.compact {
+		height = remaining
+	}
+	m.table.SetHeight(max(headerLines+1, height))
+	if len(m.table.Rows()) > 0 {
+		m.table.SetCursor(m.table.Cursor())
+	}
 }
 
 func (m *model) updateCalculations() {
@@ -183,14 +198,18 @@ func (m *model) updateTableData() {
 		uint32(term),
 	)
 
+	format := "$%.2f"
+	if m.narrowSchedule() {
+		format = "%.2f"
+	}
 	rows := make([]table.Row, len(schedule))
 	for i, e := range schedule {
 		rows[i] = table.Row{
 			fmt.Sprintf("%d", e.PaymentNumber),
-			fmt.Sprintf("$%.2f", e.PaymentAmount),
-			fmt.Sprintf("$%.2f", e.PrincipalPayment),
-			fmt.Sprintf("$%.2f", e.InterestPayment),
-			fmt.Sprintf("$%.2f", e.RemainingBalance),
+			fmt.Sprintf(format, e.PaymentAmount),
+			fmt.Sprintf(format, e.PrincipalPayment),
+			fmt.Sprintf(format, e.InterestPayment),
+			fmt.Sprintf(format, e.RemainingBalance),
 		}
 	}
 	m.table.SetRows(rows)
@@ -200,66 +219,97 @@ func (m model) Init() tea.Cmd {
 	return textinput.Blink
 }
 
+func (m *model) focusInput(index int) tea.Cmd {
+	m.table.Blur()
+	m.inputs[m.focusIndex].Blur()
+	m.focusIndex = index
+	return m.inputs[index].Focus()
+}
+
+func (m *model) focusTable() {
+	m.inputs[m.focusIndex].Blur()
+	m.table.Focus()
+}
+
+func (m *model) cycleFocus(backward, includeTable bool) tea.Cmd {
+	if includeTable && m.compact {
+		return nil
+	}
+	count := len(m.inputs)
+	step := 1
+	if backward {
+		step = -1
+	}
+	if m.table.Focused() {
+		if backward {
+			return m.focusInput(count - 1)
+		}
+		return m.focusInput(0)
+	}
+	next := m.focusIndex + step
+	if includeTable && (next < 0 || next >= count) {
+		m.focusTable()
+		return nil
+	}
+	return m.focusInput((next + count) % count)
+}
+
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		wasNarrow := m.narrowSchedule()
+		m.width, m.height = max(1, msg.Width), max(1, msg.Height)
+		m.resizeTable()
+		if m.showAmort && wasNarrow != m.narrowSchedule() {
+			m.updateTableData()
+		}
+		if m.showAmort && m.compact {
+			m.focusTable()
+		}
+		return m, nil
 	case tea.KeyPressMsg:
-		switch msg.String() {
+		key := msg.String()
+		switch key {
 		case "ctrl+c", "q":
 			return m, tea.Quit
-
-		case "left", "right":
-			if m.focusIndex < len(m.inputs) {
-				m.handleIncrement(msg.String())
+		case "a", "esc":
+			if key == "esc" && !m.showAmort {
 				return m, nil
 			}
-
-		case "tab", "shift+tab", "enter", "up", "down":
-			s := msg.String()
-
-			if s == "enter" && m.focusIndex == len(m.inputs) {
-				m.showAmort = !m.showAmort
-				return m, nil
-			}
-
-			if s == "up" || s == "shift+tab" {
-				m.focusIndex--
-			} else {
-				m.focusIndex++
-			}
-
-			if m.focusIndex > len(m.inputs) {
-				m.focusIndex = 0
-			} else if m.focusIndex < 0 {
-				m.focusIndex = len(m.inputs)
-			}
-
-			cmds := make([]tea.Cmd, len(m.inputs))
-			for i := 0; i <= len(m.inputs)-1; i++ {
-				if i == m.focusIndex {
-					cmds[i] = m.inputs[i].Focus()
-					continue
-				}
-				m.inputs[i].Blur()
-			}
-
-			return m, tea.Batch(cmds...)
-
-		case "a":
 			m.showAmort = !m.showAmort
+			if !m.showAmort {
+				cmd := m.focusInput(m.focusIndex)
+				return m, cmd
+			}
+			m.updateTableData()
+			if m.compact {
+				m.focusTable()
+			}
 			return m, nil
+		case "tab", "shift+tab":
+			cmd := m.cycleFocus(key == "shift+tab", m.showAmort)
+			return m, cmd
+		}
+		if !m.table.Focused() {
+			switch key {
+			case "left", "right":
+				m.handleIncrement(key)
+				return m, nil
+			case "enter", "up", "down":
+				cmd := m.cycleFocus(key == "up", false)
+				return m, cmd
+			}
 		}
 	}
-
-	// Handle character input and blinking
-	cmd := m.updateInputs(msg)
-
-	// Update table if it's visible
-	if m.showAmort {
-		var tableCmd tea.Cmd
-		m.table, tableCmd = m.table.Update(msg)
-		return m, tea.Batch(cmd, tableCmd)
+	if m.table.Focused() {
+		if len(m.table.Rows()) == 0 {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.table, cmd = m.table.Update(msg)
+		return m, cmd
 	}
-
+	cmd := m.updateInputs(msg)
 	return m, cmd
 }
 
@@ -280,9 +330,6 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 
 func (m *model) handleIncrement(key string) {
 	idx := m.focusIndex
-	if idx >= len(m.inputs) {
-		return
-	}
 
 	val, _ := strconv.ParseFloat(m.inputs[idx].Value(), 64)
 	var delta float64
@@ -354,71 +401,109 @@ func (m *model) handleIncrement(key string) {
 	}
 }
 
+func (m model) panels() string {
+	stacked := m.width < 80
+	left, right := m.width-2, m.width-2
+	if !stacked {
+		left = (m.width - 4) / 2
+		right = m.width - 4 - left
+	}
+	labels := []string{"Property Value", "Down Payment", "Interest Rate (%)", "Loan Term (Years)", "Property Tax", "Insurance", "PMI Rate (%)", "HOA Fees"}
+	var inputs []string
+	for i, input := range m.inputs {
+		switch i {
+		case 0:
+			inputs = append(inputs, headerStyle.Render("LOAN INFORMATION"))
+		case 4:
+			inputs = append(inputs, headerStyle.Render("ADDITIONAL COSTS"))
+		}
+		// Reserve the panel frame, label, prompt and cursor.
+		input.SetWidth(max(1, left-26))
+		inputs = append(inputs, fmt.Sprintf("%-18s %s", labels[i], input.View()))
+	}
+	amount := func(label, value string) string {
+		return label + strings.Repeat(" ", max(1, right-4-lipgloss.Width(label)-lipgloss.Width(value))) + value
+	}
+	money := func(label string, value float64) string { return amount(label, fmt.Sprintf("$%.2f", value)) }
+	results := []string{
+		headerStyle.Render("MONTHLY BREAKDOWN"),
+		logoStyle.Render(money("Total Monthly:", m.payment.TotalMonthly)),
+		money("Principal & Int:", m.payment.PrincipalInterest),
+		money("Property Tax:", m.payment.PropertyTax),
+		money("Home Insurance:", m.payment.HomeInsurance),
+		money("PMI:", m.payment.Pmi),
+		money("HOA Fees:", m.payment.Hoa),
+		headerStyle.Render("LOAN STATISTICS"),
+		amount("LTV Ratio:", fmt.Sprintf("%.1f%%", m.ltv)),
+		money("Total Loan Cost:", m.totalCost),
+		money("Total Interest:", m.totalInterest),
+	}
+	if stacked {
+		return strings.Join(inputs, "\n") + "\n" + strings.Join(results, "\n")
+	}
+	panel := func(width int, lines []string) string {
+		return panelStyle.Width(width).Height(len(results) + 2).Render(lipgloss.NewStyle().MaxWidth(width - 4).Render(strings.Join(lines, "\n")))
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, panel(left, inputs), "  ", panel(right, results))
+}
+
+func (m model) calculatorView() string {
+	title := logoStyle.Render("MORTGAGE CALCULATOR TUI")
+	if m.width >= 80 {
+		title += "\n"
+	}
+	return title + "\n" + m.panels()
+}
+
 func (m model) View() tea.View {
-	var b strings.Builder
-
-	b.WriteString(logoStyle.Render("MORTGAGE CALCULATOR TUI"))
-	b.WriteString("\n")
-
-	// Inputs
-	inputs := []string{
-		"Property Value", "Down Payment", "Interest Rate (%)", "Loan Term (Years)",
-		"Property Tax", "Insurance", "PMI Rate (%)", "HOA Fees",
-	}
-
-	var inputSection strings.Builder
-	inputSection.WriteString(headerStyle.Render("LOAN INFORMATION"))
-	inputSection.WriteString("\n")
-
-	for i := 0; i < 4; i++ {
-		fmt.Fprintf(&inputSection, "%-20s %s\n", inputs[i], m.inputs[i].View())
-	}
-
-	inputSection.WriteString(headerStyle.Render("ADDITIONAL COSTS"))
-	inputSection.WriteString("\n")
-	for i := 4; i < 8; i++ {
-		fmt.Fprintf(&inputSection, "%-20s %s\n", inputs[i], m.inputs[i].View())
-	}
-
-	// Results
-	var resultSection strings.Builder
-	resultSection.WriteString(headerStyle.Render("MONTHLY BREAKDOWN"))
-	resultSection.WriteString("\n")
-
-	paymentInfo := fmt.Sprintf(
-		"Total Monthly:      %s\n\nPrincipal & Int:    $%.2f\nProperty Tax:       $%.2f\nHome Insurance:     $%.2f\nPMI:                $%.2f\nHOA Fees:           $%.2f",
-		lipgloss.NewStyle().Foreground(lipgloss.Color("#01BE94")).Bold(true).Render(fmt.Sprintf("$%.2f", m.payment.TotalMonthly)),
-		m.payment.PrincipalInterest,
-		m.payment.PropertyTax,
-		m.payment.HomeInsurance,
-		m.payment.Pmi,
-		m.payment.Hoa,
-	)
-	resultSection.WriteString(resultBoxStyle.Render(paymentInfo))
-
-	resultSection.WriteString("\n")
-	resultSection.WriteString(headerStyle.Render("LOAN STATISTICS"))
-	resultSection.WriteString("\n")
-	fmt.Fprintf(&resultSection, "LTV Ratio:          %.1f%%\n", m.ltv)
-	fmt.Fprintf(&resultSection, "Total Loan Cost:    $%.2f\n", m.totalCost)
-	fmt.Fprintf(&resultSection, "Total Interest:     $%.2f\n", m.totalInterest)
-
-	// Layout side-by-side or stacked
-	ui := lipgloss.JoinHorizontal(lipgloss.Top, inputSection.String(), "    ", resultSection.String())
-	b.WriteString(ui)
-
+	body := m.calculatorView()
 	if m.showAmort {
-		b.WriteString("\n\n")
-		b.WriteString(headerStyle.Render("AMORTIZATION SCHEDULE (Scroll with arrows)"))
-		b.WriteString("\n")
-		b.WriteString(m.table.View())
+		if m.compact {
+			body = ""
+		} else {
+			body += "\n"
+		}
+		title := "AMORTIZATION SCHEDULE"
+		if m.narrowSchedule() {
+			title += " ($)"
+		}
+		header := headerStyle.Render(title)
+		if m.table.Focused() {
+			header = focusedStyle.Bold(true).Reverse(true).Render("▶ " + title)
+		}
+		body += header + "\n" + m.table.View()
 	}
-
-	b.WriteString(helpStyle.Render("\ntab: next • shift+tab: prev • ←/→: adjust value • a: toggle amortization • q: quit"))
-
-	view := tea.NewView(docStyle.Render(b.String()))
+	help := m.help()
+	content := lipgloss.NewStyle().Height(max(1, m.height-1)).MaxHeight(max(1, m.height-1)).Render(body)
+	frame := lipgloss.NewStyle().Width(m.width).Padding(0, 1).MaxWidth(m.width).MaxHeight(m.height)
+	view := tea.NewView(frame.Render(content + "\n" + helpStyle.Render(help)))
 	view.AltScreen = true
 	return view
+}
+
+func (m model) help() string {
+	help := "a schedule • tab/↑/↓ fields • ←/→ adjust • q quit"
+	switch {
+	case m.showAmort && m.compact:
+		help = "a/esc back • ↑/↓ j/k scroll • pgup/pgdn • home/end • q quit"
+	case m.table.Focused():
+		help = "tab inputs • a hide • ↑/↓ j/k scroll • pgup/pgdn • home/end • q quit"
+	case m.showAmort:
+		help = "a hide • tab/shift+tab fields & schedule • ↑/↓ fields • ←/→ adjust • q quit"
+	}
+	if lipgloss.Width(help) > m.width-2 {
+		switch {
+		case m.showAmort && m.compact:
+			help = "a/esc back • ↑/↓ j/k scroll • q quit"
+		case m.table.Focused():
+			help = "tab inputs • a hide • ↑/↓ scroll • q"
+		case m.showAmort:
+			help = "a hide • tab focus • ←/→ adjust • q"
+		default:
+			help = "a schedule • tab fields • ←/→ • q"
+		}
+	}
+	return help
 }
 
 func main() {
