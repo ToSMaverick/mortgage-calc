@@ -1,0 +1,33 @@
+mod calculator;
+mod cli;
+mod gui;
+mod models;
+
+use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_component::{Root, Theme};
+
+fn main() {
+    if cli::run_cli() {
+        return;
+    }
+    gpui_platform::application().run(|cx: &mut App| {
+        gpui_component::init(cx);
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        let bounds = Bounds::centered(None, size(px(1080.), px(800.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(980.), px(560.))),
+                ..Default::default()
+            },
+            |window, cx| {
+                window.set_window_title("Mortgage Calculator");
+                Theme::sync_system_appearance(Some(window), cx);
+                let view = cx.new(|cx| gui::Calculator::new(window, cx));
+                cx.activate(true);
+                cx.new(|cx| Root::new(view, window, cx))
+            },
+        )
+        .detach_and_log_err(cx);
+    });
+}

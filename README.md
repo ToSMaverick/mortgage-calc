@@ -11,6 +11,7 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[egui / eframe 0.38.1](./egui)** | Rust | Immediate Mode | GPU (wgpu/glow) | Original |
 | **[iced 0.14.0](./iced)** | Rust | Retained Mode (Elm) | GPU (wgpu/tiny-skia) | Ported |
 | **[Dioxus 0.7.10](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Ported |
+| **[GPUI 0.3](./gpui)** | Rust | Retained Mode (gpui-component) | GPU (Native) | Ported |
 | **[Slint 1.19.1](./slint)** | Rust | Declarative DSL | GPU/Software | Ported |
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Ported |
 | **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Ported |
@@ -42,7 +43,7 @@ Run setup once per checkout and again after frontend changes. It runs
 that Wails embeds at compile time. Both `node_modules` and `dist` are ignored.
 
 - `mise run check:rust` checks formatting, runs Clippy with warnings denied,
-  and tests egui, Iced, Dioxus and Slint.
+  and tests egui, Iced, Dioxus, Slint and GPUI.
 - `mise run check:go` checks formatting, runs vet and golangci-lint, and tests
   Bubble Tea, Gio and Wails.
 - `mise run check:wails-frontend` runs Svelte diagnostics.
@@ -54,9 +55,9 @@ manifest and lockfiles. Avalonia has a separate .NET setup.
 
 ## How to Run
 
-### Rust Versions (egui, iced, dioxus, slint)
+### Rust Versions (egui, iced, dioxus, slint, gpui)
 Each Rust application uses Edition 2024 and its own Cargo lockfile. Use the
-Rust toolchain pinned in `mise.toml`. From any of the four application
+Rust toolchain pinned in `mise.toml`. From any of the five application
 directories, run the desktop UI or calculate a payment in the terminal.
 
 ```bash
@@ -64,6 +65,8 @@ cargo run --locked
 cargo run --locked -- --cli calculate --property-value 300000 --down-payment 60000 --interest-rate 5.5
 ```
 The Dioxus CLI (`dx`) is optional for desktop development.
+
+For GPUI, run these commands from `gpui/`. Append `--amortization --payments 24` to print the first two years of payments.
 
 ### Go Versions (wails, gio, bubbletea)
 Ensure you have the Go toolchain installed.
