@@ -14,7 +14,9 @@ A comprehensive mortgage calculator application written in Rust with a GUI. This
 
 ## Screenshots
 
-![Mortgage Calculator Screenshot](screenshot.png)
+See the shared [Wails visual design reference](../docs/design-reference.md)
+and [ADR 0002](../docs/adr/0002-wails-visual-design-reference.md) for the
+unified Light and Dark Mode captures.
 
 ## Installation
 
