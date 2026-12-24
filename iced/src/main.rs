@@ -24,5 +24,11 @@ fn main() -> iced::Result {
     )
     .title("Mortgage Calculator")
     .theme(MortgageCalculatorApp::theme)
+    .window(iced::window::Settings {
+        size: iced::Size::new(1080., 780.),
+        min_size: Some(iced::Size::new(820., 600.)),
+        ..Default::default()
+    })
+    .subscription(MortgageCalculatorApp::subscription)
     .run()
 }
