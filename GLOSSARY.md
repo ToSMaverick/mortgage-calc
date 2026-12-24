@@ -52,6 +52,14 @@ _Avoid_: Condo fee, maintenance fee, association dues
 The sum of Principal & Interest, monthly Property Tax, monthly Home Insurance, monthly PMI (when applicable), and HOA Fee.
 _Avoid_: All-in payment, monthly total
 
+**Total Loan Cost**:
+The sum of all Principal & Interest payments over the Loan Term, excluding Property Tax, Home Insurance, PMI, HOA Fee, and Down Payment.
+_Avoid_: Total cost, lifetime cost
+
+**Total Interest**:
+The cumulative interest paid over the Loan Term, equal to `Total Loan Cost - Loan Amount`.
+_Avoid_: Total Interest Paid, lifetime interest
+
 **Amortization Schedule**:
 The month-by-month repayment table listing payment number, payment amount, principal portion, interest portion, and remaining balance over the Loan Term.
 _Avoid_: Payment schedule, payoff table

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"math"
 	"strconv"
 	"strings"
 
@@ -38,14 +39,16 @@ var (
 )
 
 type model struct {
-	inputs     []textinput.Model
-	focusIndex int
-	calculator CalculatorService
-	payment    MortgagePayment
-	ltv        float64
-	totalCost  float64
-	showAmort  bool
-	table      table.Model
+	inputs        []textinput.Model
+	focusIndex    int
+	calculator    CalculatorService
+	payment       MortgagePayment
+	ltv           float64
+	loanAmount    float64
+	totalInterest float64
+	totalCost     float64
+	showAmort     bool
+	table         table.Model
 }
 
 func initialModel() model {
@@ -134,10 +137,10 @@ func (m *model) initTable() {
 }
 
 func (m *model) updateCalculations() {
-	propVal, _ := strconv.ParseFloat(m.inputs[0].Value(), 64)
-	downPay, _ := strconv.ParseFloat(m.inputs[1].Value(), 64)
-	rate, _ := strconv.ParseFloat(m.inputs[2].Value(), 64)
-	term, _ := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
+	propVal, propValErr := strconv.ParseFloat(m.inputs[0].Value(), 64)
+	downPay, downPayErr := strconv.ParseFloat(m.inputs[1].Value(), 64)
+	rate, rateErr := strconv.ParseFloat(m.inputs[2].Value(), 64)
+	term, termErr := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
 	tax, _ := strconv.ParseFloat(m.inputs[4].Value(), 64)
 	ins, _ := strconv.ParseFloat(m.inputs[5].Value(), 64)
 	pmi, _ := strconv.ParseFloat(m.inputs[6].Value(), 64)
@@ -155,9 +158,17 @@ func (m *model) updateCalculations() {
 		HoaMonthly:          hoa,
 	}
 
+	m.loanAmount = inputs.LoanAmount
 	m.payment = m.calculator.CalculatePayment(inputs)
 	m.ltv = m.calculator.CalculateLtv(propVal, inputs.LoanAmount)
-	m.totalCost = m.calculator.CalculateTotalCost(m.payment.PrincipalInterest, uint32(term))
+	m.totalCost = m.calculator.CalculateTotalCost(m.payment.PrincipalInterest, inputs.LoanTermYears)
+
+	m.totalInterest = 0
+	if propValErr == nil && downPayErr == nil && rateErr == nil && termErr == nil &&
+		downPay >= 0 && m.loanAmount > 0 && rate > 0 && term > 0 &&
+		m.totalCost > m.loanAmount && !math.IsInf(m.totalCost, 1) {
+		m.totalInterest = m.totalCost - m.loanAmount
+	}
 }
 
 func (m *model) updateTableData() {
@@ -390,7 +401,7 @@ func (m model) View() tea.View {
 	resultSection.WriteString("\n")
 	fmt.Fprintf(&resultSection, "LTV Ratio:          %.1f%%\n", m.ltv)
 	fmt.Fprintf(&resultSection, "Total Loan Cost:    $%.2f\n", m.totalCost)
-	fmt.Fprintf(&resultSection, "Total Interest:     $%.2f\n", m.totalCost-(m.totalCost/(float64(m.payment.TotalMonthly)*12*30 /* simplified hack for display */))) // Just display the diff
+	fmt.Fprintf(&resultSection, "Total Interest:     $%.2f\n", m.totalInterest)
 
 	// Layout side-by-side or stacked
 	ui := lipgloss.JoinHorizontal(lipgloss.Top, inputSection.String(), "    ", resultSection.String())
