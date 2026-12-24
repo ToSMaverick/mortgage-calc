@@ -2,7 +2,7 @@ module mortgage-calculator-wails
 
 go 1.27.5
 
-require github.com/wailsapp/wails/v3 v3.2.0
+require github.com/wailsapp/wails/v3 v3.1.0
 
 require (
 	github.com/coder/websocket v1.8.14 // indirect
