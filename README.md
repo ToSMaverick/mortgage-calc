@@ -109,6 +109,15 @@ Expanded with modern Rust (Dioxus, Slint) and .NET (Avalonia 11) implementations
 
 ## Screenshots
 
-See the [Wails visual design reference](docs/design-reference.md) for both themes.
+See the [Wails visual design reference](docs/design-reference.md) and
+[ADR 0002](docs/adr/0002-wails-visual-design-reference.md) for the unified
+desktop visual design across both themes (targeting egui, Iced, Dioxus, GPUI,
+Slint and Gio).
 
-![Mortgage Calculator Screenshot](egui/screenshot.png)
+### Light Mode
+
+![Light Mode showing the default $1,712.69 Total Monthly Payment](docs/design-reference/wails-light.png)
+
+### Dark Mode
+
+![Dark Mode with the same loan and payment breakdown](docs/design-reference/wails-dark.png)
