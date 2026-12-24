@@ -29,7 +29,10 @@ fj issue -R Forgejo edit NUMBER labels --add LABEL
 fj issue -R Forgejo close NUMBER
 ```
 
-Pull requests:
+Use `fj pr -R Forgejo` to view, create, edit, merge, or search pull requests.
+T3's `pull_request_*` MCP tools default to GitHub because `origin` points to
+the public GitHub mirror. For T3's `read_issue` and `link_pull_request`, pass
+the full Forgejo issue or PR URL (`https://forgejo.michaelfischer.at/...`).
 
 ```sh
 fj pr -R Forgejo search
