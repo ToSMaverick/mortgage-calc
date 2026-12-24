@@ -53,7 +53,7 @@ export component MortgageCalculatorUI inherits Window {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
     }
     in property <float> property-value: 300000;
-    in property <float> down-payment: 60000;
+    in-out property <float> down-payment: 60000;
     in property <float> interest-rate: 5.5;
     in property <int> loan-term: 30;
     in property <float> property-tax: 3000;
@@ -72,11 +72,11 @@ export component MortgageCalculatorUI inherits Window {
     in property <string> total-interest;
 
     in property <bool> show-amortization: false;
-    in-out property <int> num-payments-to-show: 12;
+    in-out property <float> num-payments-to-show: 12;
 
     pure callback schedule-model(float, float, int, int) -> [AmortizationEntry];
     private property <[AmortizationEntry]> amortization-schedule:
-        schedule-model(property-value - down-payment, interest-rate, loan-term, num-payments-to-show);
+        schedule-model(property-value - down-payment, interest-rate, loan-term, Math.round(num-payments-to-show));
 
     pure callback whole-dollars(float) -> string;
     pure callback percent(float, int) -> string;
@@ -151,7 +151,7 @@ export component MortgageCalculatorUI inherits Window {
 
                         LabeledSlider {
                             label: "Down Payment: " + whole-dollars(down-payment);
-                            value: down-payment;
+                            value <=> down-payment;
                             minimum: 0;
                             maximum: property-value;
                             changed(v) => { inputs-changed(property-value, v, interest-rate, loan-term, property-tax, home-insurance, pmi-rate, hoa-monthly); }
@@ -282,10 +282,11 @@ export component MortgageCalculatorUI inherits Window {
                     width: 200px;
                     minimum: 1;
                     maximum: loan-term * 12;
-                    value: num-payments-to-show;
+                    step: 1;
+                    value <=> num-payments-to-show;
                     changed(v) => { num-payments-to-show = Math.round(v); }
                 }
-                Text { text: num-payments-to-show; vertical-alignment: center; color: Palette.foreground; }
+                Text { text: Math.round(num-payments-to-show); vertical-alignment: center; color: Palette.foreground; }
             }
 
             Rectangle {

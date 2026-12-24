@@ -81,7 +81,11 @@ fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
     ui.set_interest_rate(inputs.interest_rate as f32);
     let years = inputs.loan_term_years as i32;
     ui.set_loan_term(years);
-    ui.set_num_payments_to_show(ui.get_num_payments_to_show().min(years * 12));
+    ui.set_num_payments_to_show(
+        ui.get_num_payments_to_show()
+            .round()
+            .clamp(1.0, (years * 12) as f32),
+    );
     ui.set_property_tax(inputs.property_tax_annual as f32);
     ui.set_home_insurance(inputs.home_insurance_annual as f32);
     ui.set_pmi_rate(inputs.pmi_rate as f32);
