@@ -171,7 +171,7 @@ func (m *model) updateCalculations() {
 			continue // Loan Term is parsed as whole years above.
 		}
 		value, err := strconv.ParseFloat(m.inputs[i].Value(), 64)
-		if err != nil || value < 0 || !finite(value) {
+		if err != nil || math.Signbit(value) || !finite(value) {
 			return
 		}
 		*field = value

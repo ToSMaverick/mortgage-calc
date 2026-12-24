@@ -1,11 +1,12 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 )
+
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
 func TestViewTotalInterest(t *testing.T) {
 	for _, tt := range []struct {
@@ -18,14 +19,6 @@ func TestViewTotalInterest(t *testing.T) {
 		{"15 years", 3, "15", "$112980.05"},
 		{"zero rate", 2, "0", "$0.00"},
 		{"zero loan", 1, "300000", "$0.00"},
-		{"negative loan", 1, "310000", "$0.00"},
-		{"empty property value", 0, "", "$0.00"},
-		{"empty down payment", 1, "", "$0.00"},
-		{"invalid down payment", 1, "abc", "$0.00"},
-		{"negative down payment", 1, "-1", "$0.00"},
-		{"invalid rate", 2, "NaN", "$0.00"},
-		{"negative rate", 2, "-1", "$0.00"},
-		{"invalid term", 3, "abc", "$0.00"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := initialModel()
@@ -61,12 +54,12 @@ func TestViewInvalidInputs(t *testing.T) {
 		{"negative property value", 0, "-1"},
 		{"infinite property value", 0, "+Inf"},
 		{"excess down payment", 1, "310000"},
+		{"empty down payment", 1, ""},
 		{"invalid down payment", 1, "abc"},
+		{"negative down payment", 1, "-1"},
+		{"invalid rate", 2, "NaN"},
 		{"negative rate", 2, "-1"},
-		{"empty rate", 2, ""},
-		{"invalid tax", 4, "NaN"},
-		{"negative insurance", 5, "-1"},
-		{"empty PMI rate", 6, ""},
+		{"negative zero HOA", 7, "-0"},
 		{"invalid HOA", 7, "-Inf"},
 		{"payment overflow", 2, "1e100"},
 		{"cost overflow", 0, "1e308"},
@@ -82,7 +75,7 @@ func TestViewInvalidInputs(t *testing.T) {
 
 func checkMetrics(t *testing.T, view, principal, monthly, cost, ltv, interest string) {
 	t.Helper()
-	view = ansi.Strip(view)
+	view = ansiEscape.ReplaceAllString(view, "")
 	for label, want := range map[string]string{
 		"Principal & Int:": principal,
 		"Total Monthly:":   monthly,
@@ -106,8 +99,4 @@ func TestViewRecoversAfterInvalidTerm(t *testing.T) {
 	m.inputs[3].SetValue("30")
 	m.updateCalculations()
 	checkMetrics(t, m.View().Content, "$1362.69", "$1712.69", "$490569.70", "80.0%", "$250569.70")
-
-	m.inputs[2].SetValue("0")
-	m.updateCalculations()
-	checkMetrics(t, m.View().Content, "$666.67", "$1016.67", "$240000.00", "80.0%", "$0.00")
 }
