@@ -11,6 +11,7 @@ pub fn portions(amounts: [f64; 5]) -> [u16; 5] {
 }
 
 pub fn usd(amount: f64) -> String {
+    let amount = if amount.abs() < 0.005 { 0.0 } else { amount };
     let mut value = format!("${amount:.2}");
     let mut end = value.len() - 3;
     while end > 4 {
@@ -35,5 +36,6 @@ mod tests {
         assert_eq!(usd(1712.69), "$1,712.69");
         assert_eq!(usd(999_999.999), "$1,000,000.00");
         assert_eq!(usd(0.), "$0.00");
+        assert_eq!(usd(-1e-11), "$0.00");
     }
 }

@@ -97,7 +97,10 @@ impl MortgageCalculatorApp {
         let formatted = match control {
             Rate => format!("{value:.3}%"),
             Pmi => format!("{value:.2}%"),
-            Term => format!("{value} years"),
+            Term => {
+                let unit = if value == 1. { "year" } else { "years" };
+                format!("{value} {unit}")
+            }
             Count => value.to_string(),
             _ => usd(value),
         };
@@ -117,7 +120,9 @@ impl MortgageCalculatorApp {
                 key: Key::Named(key),
                 modifiers,
                 ..
-            } => Some(Message::Key(key, modifiers.shift())),
+            } if !modifiers.command() && !modifiers.control() && !modifiers.alt() => {
+                Some(Message::Key(key, modifiers.shift()))
+            }
             _ => None,
         })
     }

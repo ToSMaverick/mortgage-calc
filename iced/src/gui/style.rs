@@ -100,7 +100,7 @@ impl Colors {
 
     pub fn switch(self, theme: &Theme, status: toggler::Status) -> toggler::Style {
         let background = match status {
-            toggler::Status::Hovered { .. } => self.hover,
+            toggler::Status::Hovered { is_toggled: true } => self.hover,
             toggler::Status::Active { is_toggled: true } => self.accent,
             _ => self.muted,
         };
