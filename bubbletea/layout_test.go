@@ -152,3 +152,31 @@ func TestNarrowScheduleKeepsCents(t *testing.T) {
 		t.Error("expected currency after growing")
 	}
 }
+
+func TestResizeIntoCompactSchedule(t *testing.T) {
+	m := send(initialModel(), tea.WindowSizeMsg{Width: 170, Height: 90})
+	m = press(press(m, tea.KeyTab), 'a')
+	m = send(m, tea.WindowSizeMsg{Width: 79, Height: 24})
+	m = press(press(m, tea.KeyTab), tea.KeyEnd)
+	if !m.table.Focused() || !strings.Contains(m.View().Content, "360 ") {
+		t.Fatal("compact resize should keep navigation in the schedule")
+	}
+	m = press(m, tea.KeyEsc)
+	if !m.inputs[1].Focused() {
+		t.Error("resize lost prior focus")
+	}
+}
+
+func TestEmptyScheduleNavigation(t *testing.T) {
+	m := initialModel()
+	for range 3 {
+		m = press(m, tea.KeyTab)
+	}
+	m = press(press(m, tea.KeyBackspace), tea.KeyBackspace)
+	m = press(press(m, 'a'), tea.KeyEnd)
+	m = press(press(m, tea.KeyEsc), '1')
+	m = press(m, 'a')
+	if m.table.SelectedRow() == nil {
+		t.Error("first payment should be selected after entering a valid term")
+	}
+}

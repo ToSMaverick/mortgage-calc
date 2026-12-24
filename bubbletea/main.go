@@ -231,6 +231,29 @@ func (m *model) focusTable() {
 	m.table.Focus()
 }
 
+func (m *model) cycleFocus(backward, includeTable bool) tea.Cmd {
+	if includeTable && m.compact {
+		return nil
+	}
+	count := len(m.inputs)
+	step := 1
+	if backward {
+		step = -1
+	}
+	if m.table.Focused() {
+		if backward {
+			return m.focusInput(count - 1)
+		}
+		return m.focusInput(0)
+	}
+	next := m.focusIndex + step
+	if includeTable && (next < 0 || next >= count) {
+		m.focusTable()
+		return nil
+	}
+	return m.focusInput((next + count) % count)
+}
+
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -263,41 +286,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.focusTable()
 			}
 			return m, nil
-		}
-		if (key == "tab" || key == "shift+tab") && m.showAmort {
-			if m.compact {
-				return m, nil
-			}
-			backward := key == "shift+tab"
-			if m.table.Focused() {
-				index := 0
-				if backward {
-					index = len(m.inputs) - 1
-				}
-				cmd := m.focusInput(index)
-				return m, cmd
-			}
-			if (backward && m.focusIndex == 0) || (!backward && m.focusIndex == len(m.inputs)-1) {
-				m.focusTable()
-				return m, nil
-			}
+		case "tab", "shift+tab":
+			cmd := m.cycleFocus(key == "shift+tab", m.showAmort)
+			return m, cmd
 		}
 		if !m.table.Focused() {
 			switch key {
 			case "left", "right":
 				m.handleIncrement(key)
 				return m, nil
-			case "tab", "shift+tab", "enter", "up", "down":
-				step := 1
-				if key == "shift+tab" || key == "up" {
-					step = -1
-				}
-				cmd := m.focusInput((m.focusIndex + step + len(m.inputs)) % len(m.inputs))
+			case "enter", "up", "down":
+				cmd := m.cycleFocus(key == "up", false)
 				return m, cmd
 			}
 		}
 	}
 	if m.table.Focused() {
+		if len(m.table.Rows()) == 0 {
+			return m, nil
+		}
 		var cmd tea.Cmd
 		m.table, cmd = m.table.Update(msg)
 		return m, cmd
@@ -323,9 +330,6 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 
 func (m *model) handleIncrement(key string) {
 	idx := m.focusIndex
-	if idx >= len(m.inputs) {
-		return
-	}
 
 	val, _ := strconv.ParseFloat(m.inputs[idx].Value(), 64)
 	var delta float64
@@ -413,6 +417,7 @@ func (m model) panels() string {
 		case 4:
 			inputs = append(inputs, headerStyle.Render("ADDITIONAL COSTS"))
 		}
+		// Reserve the panel frame, label, prompt and cursor.
 		input.SetWidth(max(1, left-26))
 		inputs = append(inputs, fmt.Sprintf("%-18s %s", labels[i], input.View()))
 	}
@@ -468,6 +473,15 @@ func (m model) View() tea.View {
 		}
 		body += header + "\n" + m.table.View()
 	}
+	help := m.help()
+	content := lipgloss.NewStyle().Height(max(1, m.height-1)).MaxHeight(max(1, m.height-1)).Render(body)
+	frame := lipgloss.NewStyle().Width(m.width).Padding(0, 1).MaxWidth(m.width).MaxHeight(m.height)
+	view := tea.NewView(frame.Render(content + "\n" + helpStyle.Render(help)))
+	view.AltScreen = true
+	return view
+}
+
+func (m model) help() string {
 	help := "a schedule • tab/↑/↓ fields • ←/→ adjust • q quit"
 	switch {
 	case m.showAmort && m.compact:
@@ -489,11 +503,7 @@ func (m model) View() tea.View {
 			help = "a schedule • tab fields • ←/→ • q"
 		}
 	}
-	content := lipgloss.NewStyle().Height(max(1, m.height-1)).MaxHeight(max(1, m.height-1)).Render(body)
-	frame := lipgloss.NewStyle().Width(m.width).Padding(0, 1).MaxWidth(m.width).MaxHeight(m.height)
-	view := tea.NewView(frame.Render(content + "\n" + helpStyle.Render(help)))
-	view.AltScreen = true
-	return view
+	return help
 }
 
 func main() {
