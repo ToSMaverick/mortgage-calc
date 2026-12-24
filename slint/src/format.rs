@@ -3,19 +3,25 @@ pub fn percent(value: f64, precision: usize) -> String {
 }
 
 pub fn currency(value: f64) -> String {
-    grouped(format!("{value:.2}"))
+    dollars(value, 2)
 }
 
 pub fn whole_dollars(value: f64) -> String {
-    grouped(format!("{value:.0}"))
+    dollars(value, 0)
 }
 
-fn grouped(mut amount: String) -> String {
+fn dollars(value: f64, precision: usize) -> String {
+    let mut amount = format!("{:.precision$}", value.abs());
+    let sign = if value < 0.0 && amount != "0.00" && amount != "0" {
+        "-"
+    } else {
+        ""
+    };
     let digits = amount.find('.').unwrap_or(amount.len());
     for offset in (3..digits).step_by(3) {
         amount.insert(digits - offset, ',');
     }
-    format!("${amount}")
+    format!("{sign}${amount}")
 }
 
 #[cfg(test)]
@@ -28,6 +34,12 @@ mod tests {
         assert_eq!(currency(250.0), "$250.00");
         assert_eq!(currency(999.999), "$1,000.00");
         assert_eq!(currency(0.0), "$0.00");
+    }
+
+    #[test]
+    fn zero_interest_roundoff_does_not_display_negative_zero() {
+        let total_interest = (50_000.0 / 84.0) * 84.0 - 50_000.0;
+        assert_eq!(currency(total_interest), "$0.00");
     }
 
     #[test]
