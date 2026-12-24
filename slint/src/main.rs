@@ -3,7 +3,7 @@ mod cli;
 mod models;
 
 use crate::calculator::MortgageCalculator;
-use crate::models::{MortgageInputs};
+use crate::models::MortgageInputs;
 use clap::Parser;
 use cli::Cli;
 use slint::VecModel;
@@ -27,10 +27,7 @@ fn main() -> Result<(), slint::PlatformError> {
     update_ui(&ui, &initial_inputs);
 
     // Detect system theme
-    let is_dark = match dark_light::detect() {
-        Ok(dark_light::Mode::Dark) => true,
-        _ => false,
-    };
+    let is_dark = matches!(dark_light::detect(), Ok(dark_light::Mode::Dark));
     ui.set_is_dark(is_dark);
 
     // Callbacks
@@ -71,7 +68,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
     let payment = MortgageCalculator::calculate_payment(inputs);
-    
+
     // Set input properties (to keep sliders in sync if changed by logic)
     ui.set_property_value(inputs.property_value as f32);
     ui.set_down_payment(inputs.down_payment as f32);
@@ -120,7 +117,7 @@ fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
             remaining_balance: e.remaining_balance as f32,
         })
         .collect();
-    
+
     let model = Rc::new(VecModel::from(slint_schedule));
     ui.set_amortization_schedule(model.into());
 }

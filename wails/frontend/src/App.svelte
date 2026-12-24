@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { CalculatorService } from '../bindings/mortgage-calculator-wails';
+  import { type AmortizationEntry, CalculatorService } from '../bindings/mortgage-calculator-wails';
 
   // Svelte 5 Runes
   let propertyValue = $state(300000);
@@ -31,7 +31,7 @@
     totalInterest: 0
   });
 
-  let amortizationSchedule = $state([]);
+  let amortizationSchedule = $state<AmortizationEntry[]>([]);
 
   // Reactive calculations
   $effect(() => {

@@ -109,7 +109,10 @@ pub fn run_cli(args: &Cli) -> bool {
         None => {
             if args.cli {
                 // Display help when --cli is used without subcommands
-                println!("{}", "Missing command. Use --help for usage information.".yellow());
+                println!(
+                    "{}",
+                    "Missing command. Use --help for usage information.".yellow()
+                );
                 println!("{}", "Example: mortgage-calculator --cli calculate --property-value 300000 --down-payment 60000 --interest-rate 5.5".cyan());
                 true
             } else {
@@ -123,69 +126,74 @@ pub fn run_cli(args: &Cli) -> bool {
 /// Display mortgage details in a formatted way
 fn display_mortgage_details(inputs: &MortgageInputs, payment: &MortgagePayment) {
     println!("\n{}", "=== MORTGAGE PAYMENT DETAILS ===".green().bold());
-    
+
     // Property and loan details
     println!("\n{}", "PROPERTY AND LOAN DETAILS:".cyan().bold());
     println!("Property Value: ${:.2}", inputs.property_value);
-    println!("Down Payment: ${:.2} ({:.1}%)", 
-        inputs.down_payment, 
+    println!(
+        "Down Payment: ${:.2} ({:.1}%)",
+        inputs.down_payment,
         (inputs.down_payment / inputs.property_value * 100.0)
     );
     println!("Loan Amount: ${:.2}", inputs.loan_amount);
     println!("Interest Rate: {:.3}%", inputs.interest_rate);
     println!("Loan Term: {} years", inputs.loan_term_years);
-    
+
     // Payment breakdown
     println!("\n{}", "MONTHLY PAYMENT BREAKDOWN:".cyan().bold());
-    println!("{}: ${:.2}", 
-        "Principal & Interest".white().bold(), 
+    println!(
+        "{}: ${:.2}",
+        "Principal & Interest".white().bold(),
         payment.principal_interest
     );
     println!("Property Tax: ${:.2}", payment.property_tax);
     println!("Home Insurance: ${:.2}", payment.home_insurance);
-    
+
     if payment.pmi > 0.0 {
         println!("Private Mortgage Insurance: ${:.2}", payment.pmi);
     }
-    
+
     if payment.hoa > 0.0 {
         println!("HOA Fees: ${:.2}", payment.hoa);
     }
-    
+
     // Total monthly payment
-    println!("\n{}: ${:.2}", 
-        "TOTAL MONTHLY PAYMENT".green().bold(), 
+    println!(
+        "\n{}: ${:.2}",
+        "TOTAL MONTHLY PAYMENT".green().bold(),
         payment.total_monthly
     );
-    
+
     // Loan statistics
     println!("\n{}", "LOAN STATISTICS:".cyan().bold());
     let ltv = MortgageCalculator::calculate_ltv(inputs.property_value, inputs.loan_amount);
     println!("Loan-to-Value Ratio: {:.1}%", ltv);
-    
+
     let total_cost = MortgageCalculator::calculate_total_cost(
         inputs.loan_amount,
         payment.principal_interest,
         inputs.loan_term_years,
     );
     println!("Total Loan Cost: ${:.2}", total_cost);
-    
+
     let total_interest = total_cost - inputs.loan_amount;
     println!("Total Interest Paid: ${:.2}", total_interest);
-    
-    println!("");
+
+    println!();
 }
 
 /// Display amortization schedule in a formatted table
-fn display_amortization_schedule(loan_amount: f64, interest_rate: f64, term_years: u32, num_payments: usize) {
-    let schedule = MortgageCalculator::generate_amortization_schedule(
-        loan_amount, 
-        interest_rate, 
-        term_years
-    );
-    
+fn display_amortization_schedule(
+    loan_amount: f64,
+    interest_rate: f64,
+    term_years: u32,
+    num_payments: usize,
+) {
+    let schedule =
+        MortgageCalculator::generate_amortization_schedule(loan_amount, interest_rate, term_years);
+
     println!("\n{}", "=== AMORTIZATION SCHEDULE ===".green().bold());
-    
+
     // Table header
     println!(
         "{:<10} {:<15} {:<15} {:<15} {:<15}",
@@ -195,10 +203,10 @@ fn display_amortization_schedule(loan_amount: f64, interest_rate: f64, term_year
         "Interest".white().bold(),
         "Remaining".white().bold()
     );
-    
+
     // Table rows
     let entries_to_show = num_payments.min(schedule.len());
-    
+
     for entry in schedule.iter().take(entries_to_show) {
         println!(
             "{:<10} ${:<14.2} ${:<14.2} ${:<14.2} ${:<14.2}",
@@ -209,6 +217,6 @@ fn display_amortization_schedule(loan_amount: f64, interest_rate: f64, term_year
             entry.remaining_balance
         );
     }
-    
-    println!("");
+
+    println!();
 }

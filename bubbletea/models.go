@@ -1,15 +1,15 @@
 package main
 
 type MortgageInputs struct {
-	PropertyValue        float64 `json:"property_value"`
-	DownPayment          float64 `json:"down_payment"`
-	LoanAmount           float64 `json:"loan_amount"`
-	InterestRate         float64 `json:"interest_rate"`
-	LoanTermYears        uint32  `json:"loan_term_years"`
-	PropertyTaxAnnual    float64 `json:"property_tax_annual"`
+	PropertyValue       float64 `json:"property_value"`
+	DownPayment         float64 `json:"down_payment"`
+	LoanAmount          float64 `json:"loan_amount"`
+	InterestRate        float64 `json:"interest_rate"`
+	LoanTermYears       uint32  `json:"loan_term_years"`
+	PropertyTaxAnnual   float64 `json:"property_tax_annual"`
 	HomeInsuranceAnnual float64 `json:"home_insurance_annual"`
-	PmiRate              float64 `json:"pmi_rate"`
-	HoaMonthly           float64 `json:"hoa_monthly"`
+	PmiRate             float64 `json:"pmi_rate"`
+	HoaMonthly          float64 `json:"hoa_monthly"`
 }
 
 type MortgagePayment struct {

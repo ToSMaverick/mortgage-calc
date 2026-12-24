@@ -25,7 +25,6 @@ var (
 			MarginBottom(1)
 
 	focusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#0984E3"))
-	blurredStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
 	cursorStyle  = focusedStyle
 	noStyle      = lipgloss.NewStyle()
 
@@ -41,14 +40,14 @@ var (
 )
 
 type model struct {
-	inputs      []textinput.Model
-	focusIndex  int
-	calculator  CalculatorService
-	payment     MortgagePayment
-	ltv         float64
-	totalCost   float64
-	showAmort   bool
-	table       table.Model
+	inputs     []textinput.Model
+	focusIndex int
+	calculator CalculatorService
+	payment    MortgagePayment
+	ltv        float64
+	totalCost  float64
+	showAmort  bool
+	table      table.Model
 }
 
 func initialModel() model {
@@ -244,7 +243,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// Handle character input and blinking
 	cmd := m.updateInputs(msg)
-	
+
 	// Update table if it's visible
 	if m.showAmort {
 		var tableCmd tea.Cmd
@@ -335,9 +334,7 @@ func (m *model) handleIncrement(key string) {
 	var newVal string
 	if idx == 2 || idx == 6 { // Rates
 		newVal = fmt.Sprintf("%.3f", val)
-	} else if idx == 3 { // Years
-		newVal = fmt.Sprintf("%.0f", val)
-	} else { // Currency
+	} else { // Years or currency
 		newVal = fmt.Sprintf("%.0f", val)
 	}
 
@@ -365,13 +362,13 @@ func (m model) View() string {
 	inputSection.WriteString("\n")
 
 	for i := 0; i < 4; i++ {
-		inputSection.WriteString(fmt.Sprintf("%-20s %s\n", inputs[i], m.inputs[i].View()))
+		fmt.Fprintf(&inputSection, "%-20s %s\n", inputs[i], m.inputs[i].View())
 	}
 
 	inputSection.WriteString(headerStyle.Render("ADDITIONAL COSTS"))
 	inputSection.WriteString("\n")
 	for i := 4; i < 8; i++ {
-		inputSection.WriteString(fmt.Sprintf("%-20s %s\n", inputs[i], m.inputs[i].View()))
+		fmt.Fprintf(&inputSection, "%-20s %s\n", inputs[i], m.inputs[i].View())
 	}
 
 	// Results
@@ -393,9 +390,9 @@ func (m model) View() string {
 	resultSection.WriteString("\n")
 	resultSection.WriteString(headerStyle.Render("LOAN STATISTICS"))
 	resultSection.WriteString("\n")
-	resultSection.WriteString(fmt.Sprintf("LTV Ratio:          %.1f%%\n", m.ltv))
-	resultSection.WriteString(fmt.Sprintf("Total Loan Cost:    $%.2f\n", m.totalCost))
-	resultSection.WriteString(fmt.Sprintf("Total Interest:     $%.2f\n", m.totalCost-(m.totalCost/ (float64(m.payment.TotalMonthly)*12*30 /* simplified hack for display */)))) // Just display the diff
+	fmt.Fprintf(&resultSection, "LTV Ratio:          %.1f%%\n", m.ltv)
+	fmt.Fprintf(&resultSection, "Total Loan Cost:    $%.2f\n", m.totalCost)
+	fmt.Fprintf(&resultSection, "Total Interest:     $%.2f\n", m.totalCost-(m.totalCost/(float64(m.payment.TotalMonthly)*12*30 /* simplified hack for display */))) // Just display the diff
 
 	// Layout side-by-side or stacked
 	ui := lipgloss.JoinHorizontal(lipgloss.Top, inputSection.String(), "    ", resultSection.String())

@@ -110,7 +110,7 @@ func run(w *app.Window) error {
 			ui.updatePalette()
 
 			// 3. Fill background
-			paint.Fill(gtx.Ops, ui.theme.Palette.Bg)
+			paint.Fill(gtx.Ops, ui.theme.Bg)
 
 			// 4. Draw UI and check for slider changes
 			if ui.layout(gtx) {
@@ -274,7 +274,7 @@ func (ui *UI) layoutResults(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Stack{}.Layout(gtx,
 				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-					c := ui.theme.Palette.ContrastBg
+					c := ui.theme.ContrastBg
 					if ui.isDark.Value {
 						c.A = 40
 					} else {

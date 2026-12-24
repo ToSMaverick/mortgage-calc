@@ -1,0 +1,63 @@
+[tools]
+go = "1.27.5"
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
+node = "26.15.1"
+pnpm = "12.30.1"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.16.0"
+
+[tasks.test]
+run = '''
+set -eu
+for app in egui iced dioxus slint; do
+  (cd "$app" && cargo test --locked)
+done
+for app in bubbletea gio wails; do
+  (cd "$app" && go test -mod=readonly ./...)
+done
+'''
+
+[tasks."setup:wails-frontend"]
+description = "Install frontend dependencies and build the assets embedded by Go"
+run = [
+  "pnpm --dir wails/frontend install --frozen-lockfile",
+  "pnpm --dir wails/frontend run build",
+]
+
+[tasks.check]
+depends = ["check:rust", "check:go", "check:wails-frontend"]
+
+[tasks."check:rust"]
+run = '''
+set -eu
+for app in egui iced dioxus slint; do
+  (
+    cd "$app"
+    cargo fmt --check
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
+  )
+done
+'''
+
+[tasks."check:go"]
+run = '''
+set -eu
+export GOFLAGS=-mod=readonly
+for app in bubbletea gio wails; do
+  (
+    cd "$app"
+    unformatted=$(find . -name node_modules -prune -o -type f -name '*.go' -exec gofmt -l {} +)
+    if [ -n "$unformatted" ]; then
+      echo "Run gofmt in $app on:" >&2
+      echo "$unformatted" >&2
+      exit 1
+    fi
+    go vet ./...
+    golangci-lint run
+    go test ./...
+  )
+done
+'''
+
+[tasks."check:wails-frontend"]
+run = "pnpm --dir wails/frontend run check"
