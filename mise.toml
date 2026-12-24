@@ -11,7 +11,7 @@ set -eu
 for app in egui iced dioxus slint gpui; do
   (cd "$app" && cargo test --locked)
 done
-for app in bubbletea gio wails; do
+for app in bubbletea gio gogpu wails; do
   (cd "$app" && go test -mod=readonly ./...)
 done
 '''
@@ -43,7 +43,7 @@ done
 run = '''
 set -eu
 export GOFLAGS=-mod=readonly
-for app in bubbletea gio wails; do
+for app in bubbletea gio gogpu wails; do
   (
     cd "$app"
     unformatted=$(find . -name node_modules -prune -o -type f -name '*.go' -exec gofmt -l {} +)
