@@ -1,10 +1,6 @@
 package main
 
-import (
-	"fmt"
-	"math"
-	"os"
-)
+import "math"
 
 type CalculatorService struct{}
 
@@ -14,10 +10,6 @@ func (s *CalculatorService) CalculatePayment(inputs MortgageInputs) MortgagePaym
 		inputs.InterestRate,
 		inputs.LoanTermYears,
 	)
-
-	// Mimic the Rust side's libc::getpid() call
-	pid := os.Getpid()
-	fmt.Printf("Hello-Go pid: %d\n", pid)
 
 	propertyTax := inputs.PropertyTaxAnnual / 12.0
 	homeInsurance := inputs.HomeInsuranceAnnual / 12.0
