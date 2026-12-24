@@ -8,10 +8,10 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 
 | Framework | Language | Paradigm | Rendering | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **[egui](./egui)** | Rust | Immediate Mode | GPU (wgpu/glow) | Original |
-| **[iced](./iced)** | Rust | Retained Mode (Elm) | GPU (wgpu/tiny-skia) | Ported |
-| **[Dioxus 0.7](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Ported |
-| **[Slint](./slint)** | Rust | Declarative DSL | GPU/Software | Ported |
+| **[egui / eframe 0.38.1](./egui)** | Rust | Immediate Mode | GPU (wgpu/glow) | Original |
+| **[iced 0.14.0](./iced)** | Rust | Retained Mode (Elm) | GPU (wgpu/tiny-skia) | Ported |
+| **[Dioxus 0.7.10](./dioxus)** | Rust | Reactive (React-like) | WebView/Native (Blitz) | Ported |
+| **[Slint 1.19.1](./slint)** | Rust | Declarative DSL | GPU/Software | Ported |
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Ported |
 | **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Ported |
 | **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Ported |
@@ -55,11 +55,13 @@ manifest and lockfiles. Avalonia has a separate .NET setup.
 ## How to Run
 
 ### Rust Versions (egui, iced, dioxus, slint)
-Ensure you have the Rust toolchain installed.
+Each Rust application uses Edition 2024 and its own Cargo lockfile. Use the
+Rust toolchain pinned in `mise.toml`. From any of the four application
+directories, run the desktop UI or calculate a payment in the terminal.
 
 ```bash
-cd <framework-dir>
-cargo run
+cargo run --locked
+cargo run --locked -- --cli calculate --property-value 300000 --down-payment 60000 --interest-rate 5.5
 ```
 The Dioxus CLI (`dx`) is optional for desktop development.
 
@@ -98,7 +100,7 @@ Each subdirectory is a self-contained project, but they all share the same core 
 ## Credits
 
 Based on the tutorial project by [GitLab DA](https://gitlab.com/gitlab-da).  
-Expanded with modern Rust (Dioxus 0.7, Slint 1.9) and .NET (Avalonia 11) implementations.
+Expanded with modern Rust (Dioxus, Slint) and .NET (Avalonia 11) implementations.
 
 ## Screenshots
 

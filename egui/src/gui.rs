@@ -1,4 +1,3 @@
-use eframe::egui;
 use egui::{Color32, Grid, Label, RichText, Slider, Ui};
 
 use crate::calculator::MortgageCalculator;
@@ -26,8 +25,8 @@ impl Default for MortgageCalculatorApp {
 }
 
 impl eframe::App for MortgageCalculatorApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("Mortgage Calculator");
 
             ui.add_space(10.0);

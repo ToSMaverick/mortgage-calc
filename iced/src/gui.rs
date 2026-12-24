@@ -1,7 +1,7 @@
 use iced::widget::{
-    Rule, Space, button, column, container, row, scrollable, slider, text, toggler,
+    button, column, container, row, rule, scrollable, slider, space, text, toggler,
 };
-use iced::{Alignment, Color, Element, Length, Sandbox, Theme};
+use iced::{Alignment, Color, Element, Length, Theme};
 
 use crate::calculator::MortgageCalculator;
 use crate::models::{MortgageInputs, MortgagePayment};
@@ -10,7 +10,7 @@ pub struct MortgageCalculatorApp {
     inputs: MortgageInputs,
     payment: MortgagePayment,
     show_amortization: bool,
-    num_amortization_entries: f64, // Changed to f64 for Slider compatibility
+    num_amortization_entries: f64,
     theme: Theme,
 }
 
@@ -29,10 +29,8 @@ pub enum Message {
     ToggleTheme(bool),
 }
 
-impl Sandbox for MortgageCalculatorApp {
-    type Message = Message;
-
-    fn new() -> Self {
+impl MortgageCalculatorApp {
+    pub fn new() -> Self {
         let inputs = MortgageInputs::default();
         let payment = MortgageCalculator::calculate_payment(&inputs);
 
@@ -51,15 +49,11 @@ impl Sandbox for MortgageCalculatorApp {
         }
     }
 
-    fn title(&self) -> String {
-        String::from("Mortgage Calculator")
-    }
-
-    fn theme(&self) -> Theme {
+    pub fn theme(&self) -> Theme {
         self.theme.clone()
     }
 
-    fn update(&mut self, message: Message) {
+    pub fn update(&mut self, message: Message) {
         match message {
             Message::PropertyValueChanged(value) => self.inputs.property_value = value,
             Message::DownPaymentChanged(value) => self.inputs.down_payment = value,
@@ -90,18 +84,15 @@ impl Sandbox for MortgageCalculatorApp {
         self.payment = MortgageCalculator::calculate_payment(&self.inputs);
     }
 
-    fn view(&self) -> Element<'_, Message> {
+    pub fn view(&self) -> Element<'_, Message> {
         let title = text("Mortgage Calculator").size(30);
 
-        let theme_toggler = toggler(
-            Some("Dark Mode".to_string()),
-            self.theme == Theme::Dark,
-            Message::ToggleTheme,
-        )
-        .width(Length::Shrink);
+        let theme_toggler = toggler(self.theme == Theme::Dark)
+            .label("Dark Mode")
+            .on_toggle(Message::ToggleTheme)
+            .width(Length::Shrink);
 
-        let header = row![title, Space::with_width(Length::Fill), theme_toggler]
-            .align_items(Alignment::Center);
+        let header = row![title, space::horizontal(), theme_toggler].align_y(Alignment::Center);
 
         // Input Panel
         let loan_info_title = text("Loan Information").size(24);
@@ -197,41 +188,41 @@ impl Sandbox for MortgageCalculatorApp {
 
         let total_payment_text = text(format!("${:.2}", self.payment.total_monthly))
             .size(40)
-            .style(Color::from_rgb(0.0, 0.5, 0.0)); // Green-ish
+            .color(Color::from_rgb(0.0, 0.5, 0.0)); // Green-ish
 
         let payment_breakdown = column![
             row![
                 text("Principal & Interest:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("${:.2}", self.payment.principal_interest))
             ],
             row![
                 text("Property Tax:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("${:.2}", self.payment.property_tax))
             ],
             row![
                 text("Home Insurance:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("${:.2}", self.payment.home_insurance))
             ],
             if self.payment.pmi > 0.0 {
                 row![
                     text("Private Mortgage Insurance:"),
-                    Space::with_width(Length::Fill),
+                    space::horizontal(),
                     text(format!("${:.2}", self.payment.pmi))
                 ]
             } else {
-                row![Space::with_height(0.0)]
+                row![space().height(0.0)]
             },
             if self.payment.hoa > 0.0 {
                 row![
                     text("HOA Fees:"),
-                    Space::with_width(Length::Fill),
+                    space::horizontal(),
                     text(format!("${:.2}", self.payment.hoa))
                 ]
             } else {
-                row![Space::with_height(0.0)]
+                row![space().height(0.0)]
             }
         ]
         .spacing(5);
@@ -250,17 +241,17 @@ impl Sandbox for MortgageCalculatorApp {
             text("Loan Statistics").size(20).width(Length::Fill),
             row![
                 text("Loan-to-Value Ratio:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("{:.1}%", ltv))
             ],
             row![
                 text("Total Loan Cost:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("${:.2}", total_cost))
             ],
             row![
                 text("Total Interest Paid:"),
-                Space::with_width(Length::Fill),
+                space::horizontal(),
                 text(format!("${:.2}", total_interest))
             ],
         ]
@@ -268,30 +259,29 @@ impl Sandbox for MortgageCalculatorApp {
 
         let mut content = column![
             header,
-            Space::with_height(20),
+            space().height(20),
             row![
                 column![
                     loan_info_title,
                     loan_inputs,
-                    Space::with_height(20),
+                    space().height(20),
                     additional_costs_title,
                     additional_costs
                 ]
                 .width(Length::FillPortion(1)),
-                Space::with_width(40),
+                space().width(40),
                 column![
                     results_title,
                     container(
                         column![text("Total Monthly Payment"), total_payment_text]
-                            .align_items(Alignment::Center)
+                            .align_x(Alignment::Center)
                     )
-                    .width(Length::Fill)
-                    .center_x(),
-                    Rule::horizontal(10),
+                    .center_x(Length::Fill),
+                    rule::horizontal(10),
                     payment_breakdown,
-                    Rule::horizontal(10),
+                    rule::horizontal(10),
                     loan_stats,
-                    Space::with_height(20),
+                    space().height(20),
                     button(if self.show_amortization {
                         "Hide Amortization Schedule"
                     } else {
@@ -325,7 +315,7 @@ impl Sandbox for MortgageCalculatorApp {
                 text(format!("{}", self.num_amortization_entries))
             ]
             .spacing(10)
-            .align_items(Alignment::Center);
+            .align_y(Alignment::Center);
 
             // Create a simple table-like structure using rows
             let header_row = row![
@@ -365,6 +355,6 @@ impl Sandbox for MortgageCalculatorApp {
             );
         }
 
-        scrollable(container(content).width(Length::Fill).center_x()).into()
+        scrollable(container(content).center_x(Length::Fill)).into()
     }
 }

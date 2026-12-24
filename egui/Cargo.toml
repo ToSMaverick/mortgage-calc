@@ -1,20 +1,13 @@
 [package]
 name = "mortgage-calculator"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["Fernando Diaz <fdiaz@gitlab.com>"]
 description = "A mortgage calculator application with GUI"
 
 [dependencies]
-eframe = "0.25.0"                                    # egui framework for cross-platform GUI
-egui = "0.25.0"                                      # immediate mode GUI library
+eframe = "0.38.1"                                    # egui framework for cross-platform GUI
+egui = "0.38.1"                                      # immediate mode GUI library
 serde = { version = "1.0", features = ["derive"] }   # for serialization
-rfd = "0.12.0"                                       # native file dialogs
-chrono = "0.4.31"                                    # date handling
 clap = { version = "4.4.11", features = ["derive"] } # CLI argument parsing
 colored = "2.0.4"                                    # Terminal colors
-
-# Used to show vulnerabilities
-gix-fs = "0.10.1"
-md-5 = "0.10.6"
-libc = "0.2.158"
