@@ -19,12 +19,18 @@ fn main() -> eframe::Result<()> {
 
     // Otherwise, launch the GUI
     let native_options = NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_fullsize_content_view(true)
+            .with_title_shown(false)
+            .with_titlebar_shown(false)
+            .with_inner_size([1080., 780.])
+            .with_min_inner_size([820., 600.]),
         ..Default::default()
     };
 
     run_native(
         "Mortgage Calculator",
         native_options,
-        Box::new(|_cc| Ok(Box::new(MortgageCalculatorApp::default()))),
+        Box::new(|cc| Ok(Box::new(MortgageCalculatorApp::new(&cc.egui_ctx)))),
     )
 }
