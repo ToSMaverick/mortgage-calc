@@ -44,7 +44,8 @@ body {
 }
 
 .shell { max-width: 1200px; margin: auto; padding: 0 28px 24px; }
-header { position: sticky; top: 0; z-index: 1; background: var(--canvas); height: 72px; padding-left: 78px; }
+header { position: sticky; top: 0; z-index: 1; background: var(--canvas); height: 72px; padding-left: 78px; --wails-draggable: drag; }
+header label { --wails-draggable: no-drag; }
 h1 { font-size: 23px; font-weight: 700; letter-spacing: -.6px; }
 h2 { font-size: 18px; font-weight: 650; line-height: 24px; letter-spacing: -.3px; }
 .panel {
@@ -116,7 +117,7 @@ input:hover::-webkit-slider-thumb { border-color: var(--hover); }
 .hero { background: var(--hero); color: white; padding: 20px 24px; }
 .hero svg { flex-shrink: 1; min-width: 0; color: #90e5d1; }
 .hero h2 { font-size: 16px; font-weight: 550; letter-spacing: 0; }
-.hero strong { white-space: nowrap; display: block; font-size: 44px; line-height: 54px; letter-spacing: -1px; }
+.hero strong { white-space: nowrap; display: block; font-size: 44px; font-weight: 700; line-height: 54px; letter-spacing: -1px; }
 .bar { height: 10px; margin: 14px 0 10px; border-radius: 6px; background: var(--line); }
 dl { margin-top: 10px; }
 dl div { display: flex; justify-content: space-between; align-items: center; height: 37px; }
@@ -145,7 +146,7 @@ th:first-child, td:first-child { text-align: left; }
 @media (max-width: 950px) {
   .hero svg { display: none; }
   .shell { padding-inline: 16px; }
-  .inputs, .details { padding-inline: 16px; }
+  .inputs, .details, .hero { padding-inline: 16px; }
 }
 
 .schedule { scroll-margin-bottom: 24px; }

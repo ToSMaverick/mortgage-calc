@@ -52,23 +52,33 @@
       hoa_monthly: hoaMonthly
     };
 
+    let cancelled = false;
+
     CalculatorService.CalculatePayment(inputs).then(res => {
+      if (cancelled) return;
       payment = res;
-      CalculatorService.CalculateTotalCost(res.principal_interest, loanTermYears).then(totalCost => {
+      CalculatorService.CalculateTotalCost(res.principal_interest, inputs.loan_term_years).then(totalCost => {
+        if (cancelled) return;
         stats.totalCost = totalCost;
         stats.totalInterest = totalCost - inputs.loan_amount;
       });
     });
 
     CalculatorService.CalculateLtv(propertyValue, inputs.loan_amount).then(res => {
+      if (cancelled) return;
       stats.ltv = res;
     });
 
     if (showAmortization) {
-      CalculatorService.GenerateAmortizationSchedule(inputs.loan_amount, interestRate, loanTermYears).then(res => {
+      CalculatorService.GenerateAmortizationSchedule(inputs.loan_amount, interestRate, inputs.loan_term_years).then(res => {
+        if (cancelled) return;
         amortizationSchedule = res;
       });
     }
+
+    return () => {
+      cancelled = true;
+    };
   });
 
   $effect(() => {

@@ -41,8 +41,10 @@ against their surfaces. Repeat the bar data in text for color independence.
 
 - Start at 1080 × 780, minimum 820 × 600. Center a shell up to 1200 wide
   with 28 side and 24 bottom padding. Keep the 72-high header pinned to the
-  canvas. Reserve 44 for the macOS inset title bar and offset the title 78
-  from the shell content edge to clear the window controls.
+  canvas. When using a macOS inset title bar, offset the title 78 from the
+  shell content edge to clear the window controls and keep interactive header
+  controls excluded from window dragging. Standard native title-bar windows
+  can align the title directly with the left column.
 - Use two equal columns with 20 gaps. Place inputs on the left and stack
   payment and statistics on the right. Align their bottom edges. Panels use
   18 corners, a 1 border, 20 vertical and 24 horizontal padding and a subtle
@@ -70,7 +72,8 @@ against their surfaces. Repeat the bar data in text for color independence.
    and a 3 accent focus outline offset 3 on interactive controls.
 4. **Total Monthly Payment.** Fill the top of the right panel with the hero
    color, padding 20 × 24. Stack a 16/24 weight 550 label above a 44/54
-   weight 700 amount. The decorative 136 × 84 house can be simplified.
+   weight 700 amount. The decorative 136 × 84 house is optional and may be
+   simplified or omitted in native toolkits.
 5. **Monthly Payment Breakdown.** Place a 10-high rounded bar 14 below the
    heading. Divide its width by unrounded monthly amounts in row order.
    Zero amounts take no width. For an all-zero payment show only the empty
@@ -84,3 +87,14 @@ against their surfaces. Repeat the bar data in text for color independence.
    (1–480, initially 12). Leave 16 before the scrolling table. Cap the viewport
    at 360 with a sticky header, alternating rows and 9 × 14 cell padding.
    Left-align Payment # and right-align Payment, Principal, Interest and Balance.
+
+## Parity scope for native implementations
+
+- **Mandatory parity:** Light and Dark color tokens, WCAG AA+ contrast
+  thresholds, canonical glossary labels, two-column layout and card
+  hierarchy, typography scale and tabular right-aligned figures, proportional
+  monthly breakdown bar, styled slider/toggle/button/schedule states, and
+  keyboard/focus accessibility.
+- **Optional embellishments:** The decorative house illustration (may be
+  simplified or omitted), soft panel/thumb drop shadows, and the macOS inset
+  title-bar offset (only when using an inset title bar).
