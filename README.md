@@ -19,6 +19,29 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[GoGPU (gogpu/ui 0.1)](./gogpu)** | Go | Retained Mode (Signals) | GPU (wgpu/Metal/Vulkan/DX12) | Ported |
 | **[Bubble Tea v2](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Ported |
 
+## Framework Comparison Summary
+
+Measured on macOS 27.2.1 (Apple M4, 16 GiB) against application revision `8c290b5`. See the full
+[framework comparison and benchmark report](docs/framework-comparison.md) for
+readability, AI-agent ergonomics, `sol-loop` review findings, accessibility,
+and the `bubbletea`/`avalonia` appendix.
+
+| Framework | UI LOC | Cold Build (s) | Binary (MiB) | First Win (ms) | Total RSS (MiB) | Best For |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| **[Wails v3](./wails)** | 419 | 13.20 | 9.01 | 591.3 | 197.0\* | Lowest UI LOC, web fidelity & HMR |
+| **[Dioxus](./dioxus)** | 521 | 34.72 | 6.77 | 722.6 | 187.0\* | Compact Rust binary with CSS ergonomics |
+| **[Slint](./slint)** | 726 | 51.46 | 17.18 | 612.8 | 106.0 | Best AI ergonomics, a11y & declarative native UI |
+| **[GPUI](./gpui)** | 777 | 81.89 | 17.28 | 657.5 | 88.8 | Lowest RSS & native text/DPI |
+| **[Iced](./iced)** | 805 | 28.31 | 11.00 | 748.2 | 97.6 | Clean Elm loop & fast cold Rust build |
+| **[egui](./egui)** | 795 | 36.21 | 15.10 | 751.2 | 122.1 | Rapid tool/debug UIs in Rust |
+| **[Gio](./gio)** | 1,678 | 8.21 | 7.85 | 446.4 | 172.5 | Fast startup & small CGO Go graph |
+| **[GoGPU](./gogpu)** | 2,420 | 5.55 | 13.07 | 444.1 | 131.1 | Zero-CGO Go GPU, fastest build & startup |
+
+\* Includes 3 newly spawned macOS `com.apple.WebKit.*` XPC helper processes
+(`wails`: 87.9 MiB, `dioxus`: 85.0 MiB; independent rounding). Run `mise run bench`
+to reproduce these metrics without mutating the repository (optional; not part
+of `mise run check` or `mise run test`).
+
 ## Features
 
 - **Monthly Payment Breakdown:** Principal & Interest, Property Tax, Home Insurance, PMI, and HOA Fee.
