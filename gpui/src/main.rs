@@ -24,6 +24,8 @@ fn main() {
                     traffic_light_position: Some(gpui::point(px(12.), px(19.))),
                     ..Default::default()
                 }),
+                #[cfg(target_os = "macos")]
+                app_owns_titlebar_drag: true,
                 ..Default::default()
             },
             |window, cx| {

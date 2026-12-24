@@ -6,8 +6,8 @@ use crate::models::{MortgageInputs, MortgagePayment};
 use display::{money, shares, years};
 use field::Field;
 use gpui::{
-    App, Context, Div, FontFeatures, FontWeight, ScrollHandle, Window, WindowControlArea, div,
-    prelude::*, px, relative, rgb,
+    App, Context, Div, FontFeatures, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
+    ScrollHandle, Window, div, prelude::*, px, relative, rgb,
 };
 use gpui_base::{Button, Switch};
 use gpui_component::{ActiveTheme, Theme, ThemeMode, h_flex, slider::SliderEvent, v_flex};
@@ -24,6 +24,7 @@ pub struct Calculator {
     hoa: Field,
     payments: Field,
     show_schedule: bool,
+    dragging_header: bool,
     scroll: ScrollHandle,
 }
 
@@ -48,6 +49,7 @@ impl Calculator {
             hoa: Field::new("HOA Fee", 0., 1000., 10., 0., cx),
             payments: Field::new("Number of payments", 1., 480., 1., 12., cx),
             show_schedule: false,
+            dragging_header: false,
             scroll: ScrollHandle::new(),
         }
     }
@@ -369,55 +371,90 @@ fn payment(payment: &MortgagePayment, s: Style) -> Div {
     )
 }
 
-fn header(dark: bool, s: Style) -> Div {
-    let toggle = Switch::new("dark")
-        .checked(dark)
-        .accessibility_label("Dark Mode")
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .rounded(px(6.))
-        .cursor_pointer()
-        .focus_visible(move |style| s.focus(style, s.canvas))
-        .child("Dark Mode")
-        .child(
-            h_flex()
-                .w(px(42.))
-                .h(px(24.))
-                .rounded_full()
-                .p(px(3.))
-                .bg(if dark { s.accent } else { s.muted })
-                .when(dark, |pill| pill.justify_end())
-                .child(div().size(px(18.)).rounded_full().bg(s.on_accent)),
-        )
-        .on_change(|dark, _, window, cx| {
-            Theme::change(
-                if dark {
-                    ThemeMode::Dark
-                } else {
-                    ThemeMode::Light
-                },
-                Some(window),
-                cx,
-            );
-        });
-    h_flex()
-        .w_full()
-        .max_w(px(1200.))
-        .px(s.gutter)
-        .h(px(72.))
-        .flex_none()
-        .child(
-            h_flex()
-                .flex_1()
-                .h_full()
-                .window_control_area(WindowControlArea::Drag)
-                .when(cfg!(target_os = "macos"), |title| title.pl(px(78.)))
-                .text_size(px(23.))
-                .font_weight(FontWeight::BOLD)
-                .child("Mortgage Calculator"),
-        )
-        .child(toggle)
+impl Calculator {
+    fn header(&self, dark: bool, s: Style, cx: &mut Context<Self>) -> Div {
+        let toggle = Switch::new("dark")
+            .checked(dark)
+            .accessibility_label("Dark Mode")
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .rounded(px(6.))
+            .cursor_pointer()
+            .focus_visible(move |style| s.focus(style, s.canvas))
+            .child("Dark Mode")
+            .child(
+                h_flex()
+                    .w(px(42.))
+                    .h(px(24.))
+                    .rounded_full()
+                    .p(px(3.))
+                    .bg(if dark { s.accent } else { s.muted })
+                    .when(dark, |pill| pill.justify_end())
+                    .child(div().size(px(18.)).rounded_full().bg(s.on_accent)),
+            )
+            .on_change(|dark, _, window, cx| {
+                Theme::change(
+                    if dark {
+                        ThemeMode::Dark
+                    } else {
+                        ThemeMode::Light
+                    },
+                    Some(window),
+                    cx,
+                );
+            });
+        let title = h_flex()
+            .id("header-drag")
+            .flex_1()
+            .h_full()
+            .when(cfg!(target_os = "macos"), |title| {
+                title
+                    .pl(px(78.))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, _| {
+                            if event.click_count >= 2 {
+                                this.dragging_header = false;
+                                window.titlebar_double_click();
+                            } else {
+                                this.dragging_header = !window.default_prevented();
+                            }
+                        }),
+                    )
+                    .on_mouse_down_out(cx.listener(|this, _, _, _| {
+                        this.dragging_header = false;
+                    }))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| {
+                            this.dragging_header = false;
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                        if event.pressed_button != Some(MouseButton::Left) {
+                            this.dragging_header = false;
+                            return;
+                        }
+                        if this.dragging_header {
+                            this.dragging_header = false;
+                            cx.stop_active_drag(window);
+                            window.start_window_move();
+                        }
+                    }))
+            })
+            .text_size(px(23.))
+            .font_weight(FontWeight::BOLD)
+            .child("Mortgage Calculator");
+        h_flex()
+            .w_full()
+            .max_w(px(1200.))
+            .px(s.gutter)
+            .h(px(72.))
+            .flex_none()
+            .child(title)
+            .child(toggle)
+    }
 }
 
 impl Render for Calculator {
@@ -458,12 +495,12 @@ impl Render for Calculator {
             .items_center()
             .bg(s.canvas)
             .text_color(s.ink)
-            .font_family(".SystemUIFont")
+            .font_family(cx.theme().font_family.clone())
             .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
             .text_size(px(15.))
             .line_height(px(22.))
             .font_weight(FontWeight::MEDIUM)
-            .child(header(dark, s))
+            .child(self.header(dark, s, cx))
             .child(
                 v_flex()
                     .id("body")
