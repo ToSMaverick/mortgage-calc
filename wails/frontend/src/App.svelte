@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { Window } from '@wailsio/runtime';
+  import Slider from './Slider.svelte';
   import { type AmortizationEntry, CalculatorService } from '../bindings/mortgage-calculator-wails';
 
   // Svelte 5 Runes
@@ -14,7 +15,7 @@
 
   let showAmortization = $state(false);
   let numPaymentsToShow = $state(12);
-  let isDark = $state(false);
+  let isDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   let payment = $state({
     principal_interest: 0,
@@ -70,182 +71,136 @@
     }
   });
 
-  // Sync theme with document root
   $effect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.classList.remove('dark-theme');
-    }
+    document.documentElement.classList.toggle('dark-theme', isDark);
+    void (isDark ? Window.SetBackgroundColour(15, 24, 33, 255)
+                 : Window.SetBackgroundColour(242, 246, 248, 255));
   });
 
-  onMount(() => {
-    // Detect dark mode
-    isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  function reveal(node: HTMLElement) {
+    node.scrollIntoView({ block: 'end' });
+  }
 
   function formatCurrency(val: number) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
   }
+
+  let breakdown = $derived([
+    { label: 'Principal & Interest', amount: payment.principal_interest, color: 'var(--accent)' },
+    { label: 'Property Tax', amount: payment.property_tax, color: 'var(--blue)' },
+    { label: 'Home Insurance', amount: payment.home_insurance, color: 'var(--gold)' },
+    { label: 'PMI', amount: payment.pmi, color: 'var(--purple)' },
+    { label: 'HOA Fee', amount: payment.hoa, color: 'var(--rose)' }
+  ]);
 </script>
 
-<div class="min-h-screen p-8">
-  <header class="flex justify-between items-center mb-8 border-b-2 border-[var(--accent-color)] pb-4">
-    <h1 class="text-3xl font-bold">Mortgage Calculator (Wails v3)</h1>
-    <label class="flex items-center gap-2 cursor-pointer">
-      <input type="checkbox" bind:checked={isDark} class="w-4 h-4" />
-      <span class="font-medium">Dark Mode</span>
+<div class="shell tabular-nums">
+  <header class="flex items-center justify-between">
+    <h1>Mortgage Calculator</h1>
+    <label class="flex items-center gap-3 cursor-pointer">
+      Dark Mode
+      <input type="checkbox" role="switch" bind:checked={isDark} />
     </label>
   </header>
 
-  <main class="grid grid-cols-1 md:grid-cols-2 gap-10">
-    <!-- Inputs Section -->
-    <section class="bg-[var(--card-bg)] p-6 rounded-xl shadow-lg space-y-6">
-      <h2 class="text-xl font-semibold mb-4">Loan Information</h2>
-      
-      <div class="space-y-4">
-        <label class="block">
-          <span class="block font-medium mb-1">Property Value: {formatCurrency(propertyValue)}</span>
-          <input type="range" min="50000" max="2000000" step="5000" bind:value={propertyValue} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <label class="block">
-          <span class="block font-medium mb-1">Down Payment: {formatCurrency(downPayment)}</span>
-          <input type="range" min="0" max={propertyValue} step="1000" bind:value={downPayment} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <div class="text-sm text-[var(--secondary-text)]">
-          Down Payment: {(downPayment / propertyValue * 100).toFixed(1)}% | 
-          Loan Amount: {formatCurrency(propertyValue - downPayment)}
-        </div>
-
-        <label class="block">
-          <span class="block font-medium mb-1">Interest Rate: {interestRate.toFixed(3)}%</span>
-          <input type="range" min="0" max="15" step="0.125" bind:value={interestRate} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <label class="block">
-          <span class="block font-medium mb-1">Loan Term: {loanTermYears} years</span>
-          <input type="range" min="1" max="40" step="1" bind:value={loanTermYears} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
+  <main class="grid md:grid-cols-2 gap-5">
+    <section class="panel inputs">
+      <h2>Loan Information</h2>
+      <Slider label="Property Value" min={50000} max={2000000} step={5000}
+        bind:value={propertyValue} display={formatCurrency(propertyValue)} />
+      <Slider label="Down Payment" max={propertyValue} step={1000}
+        bind:value={downPayment} display={formatCurrency(downPayment)} />
+      <div class="summary flex justify-between">
+        <span>Down Payment <b>{(downPayment / propertyValue * 100).toFixed(1)}%</b></span>
+        <span>Loan Amount <b>{formatCurrency(propertyValue - downPayment)}</b></span>
       </div>
+      <Slider label="Interest Rate" max={15} step={0.125}
+        bind:value={interestRate} display={interestRate.toFixed(3) + '%'} />
+      <Slider label="Loan Term" min={1} max={40}
+        bind:value={loanTermYears} display={loanTermYears + (loanTermYears === 1 ? ' year' : ' years')} />
 
-      <h2 class="text-xl font-semibold mt-8 mb-4">Additional Costs</h2>
-      <div class="space-y-4">
-        <label class="block">
-          <span class="block font-medium mb-1">Property Tax ($/yr): {formatCurrency(propertyTaxAnnual)}</span>
-          <input type="range" min="0" max="20000" step="100" bind:value={propertyTaxAnnual} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <label class="block">
-          <span class="block font-medium mb-1">Home Insurance ($/yr): {formatCurrency(homeInsuranceAnnual)}</span>
-          <input type="range" min="0" max="5000" step="50" bind:value={homeInsuranceAnnual} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <label class="block">
-          <span class="block font-medium mb-1">PMI Rate: {pmiRate.toFixed(2)}%</span>
-          <input type="range" min="0" max="2" step="0.01" bind:value={pmiRate} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-
-        <label class="block">
-          <span class="block font-medium mb-1">HOA Fees ($/mo): {formatCurrency(hoaMonthly)}</span>
-          <input type="range" min="0" max="1000" step="10" bind:value={hoaMonthly} class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        </label>
-      </div>
+      <h2>Additional Costs</h2>
+      <Slider label="Property Tax" unit="annual" max={20000} step={100}
+        bind:value={propertyTaxAnnual} display={formatCurrency(propertyTaxAnnual)} />
+      <Slider label="Home Insurance" unit="annual" max={5000} step={50}
+        bind:value={homeInsuranceAnnual} display={formatCurrency(homeInsuranceAnnual)} />
+      <Slider label="PMI Rate" unit="annual" max={2} step={0.01}
+        bind:value={pmiRate} display={pmiRate.toFixed(2) + '%'} />
+      <Slider label="HOA Fee" unit="monthly" max={1000} step={10}
+        bind:value={hoaMonthly} display={formatCurrency(hoaMonthly)} />
     </section>
 
-    <!-- Results Section -->
-    <section class="bg-[var(--card-bg)] p-6 rounded-xl shadow-lg space-y-6">
-      <h2 class="text-xl font-semibold mb-4">Monthly Payment Breakdown</h2>
-      
-      <div class="bg-[var(--accent-color)] bg-opacity-10 p-6 rounded-lg text-center">
-        <div class="text-[var(--secondary-text)] text-sm mb-1">Total Monthly Payment</div>
-        <div class="text-4xl font-bold text-[var(--success-color)]">{formatCurrency(payment.total_monthly)}</div>
-      </div>
-
-      <div class="space-y-3">
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">Principal & Interest</span>
-          <span class="font-bold">{formatCurrency(payment.principal_interest)}</span>
-        </div>
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">Property Tax</span>
-          <span class="font-bold">{formatCurrency(payment.property_tax)}</span>
-        </div>
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">Home Insurance</span>
-          <span class="font-bold">{formatCurrency(payment.home_insurance)}</span>
-        </div>
-        {#if payment.pmi > 0}
-          <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-[var(--secondary-text)]">PMI</span>
-            <span class="font-bold">{formatCurrency(payment.pmi)}</span>
+    <div class="flex flex-col gap-5">
+      <section class="panel overflow-hidden">
+        <div class="hero flex items-center justify-between">
+          <div>
+            <h2>Total Monthly Payment</h2>
+            <strong>{formatCurrency(payment.total_monthly)}</strong>
           </div>
-        {/if}
-        {#if payment.hoa > 0}
-          <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-[var(--secondary-text)]">HOA Fees</span>
-            <span class="font-bold">{formatCurrency(payment.hoa)}</span>
+          <svg aria-hidden="true" width="136" viewBox="0 0 136 84" fill="none"
+            stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M4 75h128M26 75V39L55 12l29 27v36M19 41 55 7l36 34M55 7h34l27 34H91M109 41v34M43 75V50h18v25M70 50h6v10h-6zM93 50h8v10h-8z"/>
+            <circle cx="55" cy="33" r="6"/>
+            <path d="M14 75V58m0 8c-13 0-5-23 0-23s13 23 0 23Zm106 9V55m0 11c-15 0-5-26 0-26s15 26 0 26Z"/>
+          </svg>
+        </div>
+        <div class="details">
+          <h2>Monthly Payment Breakdown</h2>
+          <div class="bar flex overflow-hidden" aria-hidden="true">
+            {#each breakdown as item}
+              <span style:flex-grow={item.amount} style:background={item.color}></span>
+            {/each}
           </div>
-        {/if}
-      </div>
-
-      <hr class="border-[var(--border-color)] my-6" />
-
-      <h2 class="text-xl font-semibold mb-4">Loan Statistics</h2>
-      <div class="space-y-3">
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">LTV Ratio</span>
-          <span class="font-bold">{stats.ltv.toFixed(1)}%</span>
+          <dl>
+            {#each breakdown as item}
+              <div>
+                <dt><i style:background={item.color}></i>{item.label}</dt>
+                <dd>{formatCurrency(item.amount)}</dd>
+              </div>
+            {/each}
+          </dl>
         </div>
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">Total Loan Cost</span>
-          <span class="font-bold">{formatCurrency(stats.totalCost)}</span>
-        </div>
-        <div class="flex justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-[var(--secondary-text)]">Total Interest Paid</span>
-          <span class="font-bold">{formatCurrency(stats.totalInterest)}</span>
-        </div>
-      </div>
+      </section>
 
-      <button 
-        onclick={() => showAmortization = !showAmortization}
-        class="w-full mt-6 py-3 bg-[var(--accent-color)] text-white font-bold rounded-lg hover:opacity-90 transition-opacity"
-      >
-        {showAmortization ? 'Hide' : 'Show'} Amortization Schedule
-      </button>
-    </section>
+      <section class="panel details grow">
+        <h2>Loan Statistics</h2>
+        <dl>
+          <div><dt>Loan-to-Value (LTV)</dt><dd>{stats.ltv.toFixed(1)}%</dd></div>
+          <div><dt>Total Loan Cost</dt><dd>{formatCurrency(stats.totalCost)}</dd></div>
+          <div><dt>Total Interest</dt><dd>{formatCurrency(stats.totalInterest)}</dd></div>
+        </dl>
+        <button aria-expanded={showAmortization} onclick={() => showAmortization = !showAmortization}>
+          {showAmortization ? 'Hide' : 'Show'} Amortization Schedule
+          <svg aria-hidden="true" width="16" viewBox="0 0 16 16" class={{ 'rotate-180': showAmortization }}>
+            <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/>
+          </svg>
+        </button>
+      </section>
+    </div>
   </main>
 
-  {#if showAmortization}
-    <section class="mt-10 bg-[var(--card-bg)] p-6 rounded-xl shadow-lg">
-      <h2 class="text-xl font-semibold mb-6">Amortization Schedule</h2>
-      
-      <div class="flex items-center gap-4 mb-6">
-        <span>Number of payments:</span>
-        <input type="range" min="1" max="480" bind:value={numPaymentsToShow} class="w-48 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" />
-        <span class="font-bold">{numPaymentsToShow}</span>
+  {#if showAmortization && amortizationSchedule.length}
+    <section class="panel details schedule mt-5" {@attach reveal}>
+      <div class="flex justify-between items-center mb-4">
+        <h2>Amortization Schedule</h2>
+        <div class="w-72">
+          <Slider label="Number of payments" min={1} max={480}
+            bind:value={numPaymentsToShow} display={String(numPaymentsToShow)} />
+        </div>
       </div>
-
-      <div class="overflow-x-auto max-h-96">
-        <table class="w-full text-left border-collapse">
-          <thead class="sticky top-0 bg-[var(--card-bg)] shadow-sm">
-            <tr>
-              <th class="p-3 border-b border-[var(--border-color)] font-bold">Pmt #</th>
-              <th class="p-3 border-b border-[var(--border-color)] font-bold">Payment</th>
-              <th class="p-3 border-b border-[var(--border-color)] font-bold">Principal</th>
-              <th class="p-3 border-b border-[var(--border-color)] font-bold">Interest</th>
-              <th class="p-3 border-b border-[var(--border-color)] font-bold">Balance</th>
-            </tr>
+      <div class="overflow-auto max-h-[360px]">
+        <table class="w-full text-right" aria-label="Amortization Schedule">
+          <thead class="sticky top-0">
+            <tr><th>Payment #</th><th>Payment</th><th>Principal</th><th>Interest</th><th>Balance</th></tr>
           </thead>
           <tbody>
             {#each amortizationSchedule.slice(0, numPaymentsToShow) as entry}
-              <tr class="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td class="p-3 border-b border-[var(--border-color)]">{entry.payment_number}</td>
-                <td class="p-3 border-b border-[var(--border-color)]">{formatCurrency(entry.payment_amount)}</td>
-                <td class="p-3 border-b border-[var(--border-color)]">{formatCurrency(entry.principal_payment)}</td>
-                <td class="p-3 border-b border-[var(--border-color)]">{formatCurrency(entry.interest_payment)}</td>
-                <td class="p-3 border-b border-[var(--border-color)]">{formatCurrency(entry.remaining_balance)}</td>
+              <tr>
+                <td>{entry.payment_number}</td>
+                <td>{formatCurrency(entry.payment_amount)}</td>
+                <td>{formatCurrency(entry.principal_payment)}</td>
+                <td>{formatCurrency(entry.interest_payment)}</td>
+                <td>{formatCurrency(entry.remaining_balance)}</td>
               </tr>
             {/each}
           </tbody>
@@ -254,7 +209,3 @@
     </section>
   {/if}
 </div>
-
-<style>
-  /* Base Tailwind styles are already imported in main.ts */
-</style>
