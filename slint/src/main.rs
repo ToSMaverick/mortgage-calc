@@ -7,7 +7,7 @@ use crate::calculator::MortgageCalculator;
 use crate::models::MortgageInputs;
 use clap::Parser;
 use cli::Cli;
-use format::{currency, percent, whole_dollars};
+use format::{currency, loan_term, percent};
 use slint::ModelRc;
 
 slint::include_modules!();
@@ -23,7 +23,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ui = MortgageCalculatorUI::new()?;
 
-    ui.on_whole_dollars(|value| whole_dollars(value.into()).into());
+    ui.on_term_text(|years| loan_term(years).into());
+    ui.on_currency(|value| currency(value.into()).into());
     ui.on_percent(|value, precision| percent(value.into(), precision as usize).into());
     ui.on_schedule_model(schedule_model);
 
@@ -33,39 +34,26 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Detect system theme
     let is_dark = matches!(dark_light::detect(), Ok(dark_light::Mode::Dark));
-    ui.invoke_apply_theme(is_dark);
+    ui.set_is_dark(is_dark);
 
     // Callbacks
     let ui_handle = ui.as_weak();
-    ui.on_inputs_changed(move |prop_val, down_pay, rate, term, tax, ins, pmi, hoa| {
+    ui.on_inputs_changed(move || {
         if let Some(ui) = ui_handle.upgrade() {
-            let down_pay = down_pay.min(prop_val);
+            let property_value = ui.get_property_value();
+            let down_payment = ui.get_down_payment().min(property_value);
             let inputs = MortgageInputs {
-                property_value: prop_val as f64,
-                down_payment: down_pay as f64,
-                loan_amount: (prop_val - down_pay) as f64,
-                interest_rate: rate as f64,
-                loan_term_years: term as u32,
-                property_tax_annual: tax as f64,
-                home_insurance_annual: ins as f64,
-                pmi_rate: pmi as f64,
-                hoa_monthly: hoa as f64,
+                property_value: property_value.into(),
+                down_payment: down_payment.into(),
+                loan_amount: (property_value - down_payment).into(),
+                interest_rate: ui.get_interest_rate().into(),
+                loan_term_years: ui.get_loan_term() as u32,
+                property_tax_annual: ui.get_property_tax().into(),
+                home_insurance_annual: ui.get_home_insurance().into(),
+                pmi_rate: ui.get_pmi_rate().into(),
+                hoa_monthly: ui.get_hoa_monthly().into(),
             };
             update_ui(&ui, &inputs);
-        }
-    });
-
-    let ui_handle = ui.as_weak();
-    ui.on_toggle_theme(move || {
-        if let Some(ui) = ui_handle.upgrade() {
-            ui.invoke_apply_theme(!ui.get_is_dark());
-        }
-    });
-
-    let ui_handle = ui.as_weak();
-    ui.on_toggle_amortization(move || {
-        if let Some(ui) = ui_handle.upgrade() {
-            ui.set_show_amortization(!ui.get_show_amortization());
         }
     });
 
@@ -81,11 +69,6 @@ fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
     ui.set_interest_rate(inputs.interest_rate as f32);
     let years = inputs.loan_term_years as i32;
     ui.set_loan_term(years);
-    ui.set_num_payments_to_show(
-        ui.get_num_payments_to_show()
-            .round()
-            .clamp(1.0, (years * 12) as f32),
-    );
     ui.set_property_tax(inputs.property_tax_annual as f32);
     ui.set_home_insurance(inputs.home_insurance_annual as f32);
     ui.set_pmi_rate(inputs.pmi_rate as f32);
@@ -93,11 +76,7 @@ fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
 
     // Set result properties
     ui.set_total_monthly(currency(payment.total_monthly).into());
-    ui.set_principal_interest(currency(payment.principal_interest).into());
-    ui.set_tax_monthly(currency(payment.property_tax).into());
-    ui.set_insurance_monthly(currency(payment.home_insurance).into());
-    ui.set_pmi_monthly(currency(payment.pmi).into());
-    ui.set_hoa_fee(currency(payment.hoa).into());
+    ui.set_breakdown(breakdown(&payment));
 
     // Stats
     let ltv = MortgageCalculator::calculate_ltv(inputs.property_value, inputs.loan_amount);
@@ -111,6 +90,33 @@ fn update_ui(ui: &MortgageCalculatorUI, inputs: &MortgageInputs) {
     ui.set_ltv_ratio(percent(ltv, 1).into());
     ui.set_total_loan_cost(currency(total_cost).into());
     ui.set_total_interest(currency(total_interest).into());
+}
+
+fn breakdown(payment: &models::MortgagePayment) -> ModelRc<PaymentPart> {
+    let mut start = 0.0;
+    let parts = [
+        ("Principal & Interest", payment.principal_interest),
+        ("Property Tax", payment.property_tax),
+        ("Home Insurance", payment.home_insurance),
+        ("PMI", payment.pmi),
+        ("HOA Fee", payment.hoa),
+    ]
+    .map(|(label, amount)| {
+        let share = if payment.total_monthly > 0.0 {
+            amount / payment.total_monthly
+        } else {
+            0.0
+        };
+        let part = PaymentPart {
+            label: label.into(),
+            amount: currency(amount).into(),
+            start: start as f32,
+            share: share as f32,
+        };
+        start += share;
+        part
+    });
+    ModelRc::from(parts.as_slice())
 }
 
 fn schedule_model(amount: f32, rate: f32, years: i32, limit: i32) -> ModelRc<AmortizationEntry> {
@@ -136,6 +142,29 @@ fn schedule_model(amount: f32, rate: f32, years: i32, limit: i32) -> ModelRc<Amo
 mod tests {
     use super::*;
     use slint::Model;
+
+    #[test]
+    fn breakdown_uses_unrounded_amounts_and_keeps_empty_rows() {
+        let parts = breakdown(&models::MortgagePayment {
+            principal_interest: 0.004,
+            hoa: 0.012,
+            total_monthly: 0.016,
+            ..Default::default()
+        });
+        assert_eq!(parts.row_count(), 5);
+        assert_eq!(parts.row_data(0).unwrap().amount, "$0.00");
+        assert_eq!(parts.row_data(0).unwrap().share, 0.25);
+        assert_eq!(parts.row_data(1).unwrap().share, 0.0);
+        assert_eq!(parts.row_data(4).unwrap().start, 0.25);
+        assert_eq!(parts.row_data(4).unwrap().share, 0.75);
+        let empty = breakdown(&Default::default());
+        assert_eq!(empty.row_count(), 5);
+        assert!(
+            empty
+                .iter()
+                .all(|part| part.share == 0.0 && part.start == 0.0)
+        );
+    }
 
     #[test]
     fn schedule_model_contains_only_selected_payments() {

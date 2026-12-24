@@ -1,18 +1,15 @@
+pub fn loan_term(years: i32) -> String {
+    let unit = if years == 1 { "year" } else { "years" };
+    format!("{years} {unit}")
+}
+
 pub fn percent(value: f64, precision: usize) -> String {
     format!("{value:.precision$}%")
 }
 
 pub fn currency(value: f64) -> String {
-    dollars(value, 2)
-}
-
-pub fn whole_dollars(value: f64) -> String {
-    dollars(value, 0)
-}
-
-fn dollars(value: f64, precision: usize) -> String {
-    let mut amount = format!("{:.precision$}", value.abs());
-    let sign = if value < 0.0 && amount != "0.00" && amount != "0" {
+    let mut amount = format!("{:.2}", value.abs());
+    let sign = if value < 0.0 && amount != "0.00" {
         "-"
     } else {
         ""
@@ -43,9 +40,15 @@ mod tests {
     }
 
     #[test]
-    fn whole_dollar_inputs_omit_cents() {
-        assert_eq!(whole_dollars(300_000.0), "$300,000");
-        assert_eq!(whole_dollars(2_000_000.0), "$2,000,000");
+    fn loan_term_uses_singular_only_for_one_year() {
+        assert_eq!(loan_term(1), "1 year");
+        assert_eq!(loan_term(30), "30 years");
+    }
+
+    #[test]
+    fn input_dollars_include_cents() {
+        assert_eq!(currency(300_000.0), "$300,000.00");
+        assert_eq!(currency(2_000_000.0), "$2,000,000.00");
     }
 
     #[test]

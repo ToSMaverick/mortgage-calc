@@ -1,6 +1,5 @@
-import { Palette, Button, CheckBox, Slider, ScrollView, GroupBox } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
 
-// Struct for amortization entries
 export struct AmortizationEntry {
     payment-number: int,
     payment-amount: string,
@@ -9,316 +8,556 @@ export struct AmortizationEntry {
     remaining-balance: string,
 }
 
-component LabeledSlider {
+export struct PaymentPart {
+    label: string,
+    amount: string,
+    start: float,
+    share: float,
+}
+
+global Theme {
+    in-out property <bool> dark;
+    out property <color> canvas: dark ? #0F1821 : #F2F6F8;
+    out property <color> panel: dark ? #192631 : #FFFFFF;
+    out property <color> ink: dark ? #F0F6FA : #162C38;
+    out property <color> muted: dark ? #B6C7D2 : #506471;
+    out property <color> line: dark ? #334551 : #DBE4E9;
+    out property <color> tint: dark ? #213E42 : #E6F4F1;
+    out property <color> accent: dark ? #62E0C6 : #006D62;
+    out property <color> hover: dark ? #91EFDA : #00564F;
+    out property <color> on-accent: dark ? #092E2C : #FFFFFF;
+    out property <color> track: dark ? #728798 : #84939F;
+    out property <color> hero: dark ? #105955 : #074E4B;
+    out property <[color]> segments: [accent, dark ? #86AFFF : #396AC5,
+        dark ? #F3B85E : #AE670C, dark ? #C89AFA : #8453B6, dark ? #FA91AA : #BC4863];
+}
+
+component Label inherits Text {
+    color: Theme.ink;
+    font-weight: 500;
+    vertical-alignment: center;
+}
+
+component Heading inherits Label {
+    height: 24px;
+    font-size: 18px;
+    font-weight: 650;
+}
+
+component Figure inherits Label {
+    horizontal-alignment: right;
+    font-weight: 650;
+    font-family: "Arial";
+    font-size: 15px;
+}
+
+component Panel inherits Rectangle {
+    background: Theme.panel;
+    border-color: Theme.line;
+    border-width: 1px;
+    border-radius: 18px;
+}
+
+component FocusRing inherits Rectangle {
+    border-radius: 16px;
+    border-color: Theme.accent;
+    border-width: 3px;
+}
+
+component Action inherits FocusScope {
+    callback activate();
+    out property <bool> hovered: touch.has-hover;
+    accessible-role: button;
+    accessible-action-default => { root.activate(); }
+    key-pressed(event) => {
+        if event.text == " " || event.text == Key.Return {
+            root.activate();
+            return accept;
+        }
+        reject
+    }
+    @children
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+    if root.has-focus: FocusRing { width: parent.width + 12px; height: parent.height + 12px; }
+}
+
+component LabeledSlider inherits FocusScope {
     in property <string> label;
-    in-out property <float> value;
+    in property <string> unit;
+    in property <string> display;
+    in property <float> value;
     in property <float> minimum;
     in property <float> maximum;
     in property <float> step: 1;
     callback changed(float);
+    height: 46px;
+    accessible-role: slider;
+    accessible-label: label + " " + unit;
+    accessible-value: value;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-action-increment => { adjust(value + step); }
+    accessible-action-decrement => { adjust(value - step); }
+    accessible-action-set-value(v) => { if v.is-float() { adjust(v.to-float()); } }
 
-    VerticalLayout {
+    function adjust(v: float) {
+        root.changed(clamp(minimum + round((v - minimum) / step) * step, minimum, maximum));
+    }
+
+    key-pressed(event) => {
+        if event.text == Key.RightArrow || event.text == Key.UpArrow { adjust(value + step); }
+        else if event.text == Key.LeftArrow || event.text == Key.DownArrow { adjust(value - step); }
+        else if event.text == Key.Home { adjust(minimum); }
+        else if event.text == Key.End { adjust(maximum); }
+        else { return reject; }
+        accept
+    }
+
+    HorizontalLayout {
+        y: 0;
+        height: 22px;
         spacing: 4px;
-        Text { text: root.label; color: Palette.foreground; }
-        Slider {
-            minimum: root.minimum;
-            maximum: root.maximum;
-            step: root.step;
-            value <=> root.value;
-            changed(v) => { root.changed(v); }
+        Label { text: root.label; }
+        Label { text: root.unit; font-size: 13px; color: Theme.muted; }
+        Rectangle {}
+        Figure { text: root.display; color: Theme.accent; }
+    }
+
+    touch := TouchArea {
+        y: 22px;
+        height: 24px;
+        mouse-cursor: pointer;
+        function select() {
+            root.adjust(root.minimum + (self.mouse-x - 8.5px) / (self.width - 17px) * (root.maximum - root.minimum));
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.focus();
+                self.select();
+            }
+        }
+        moved => { if self.pressed { self.select(); } }
+        Rectangle {
+            height: 5px;
+            border-radius: 2.5px;
+            background: Theme.track;
+            Rectangle {
+                x: 0;
+                width: thumb.x + 8.5px;
+                background: Theme.accent;
+                border-radius: 2.5px;
+            }
+        }
+        thumb := Rectangle {
+            x: (parent.width - self.width) * (root.value - root.minimum) / (root.maximum - root.minimum);
+            width: 17px;
+            height: 17px;
+            border-radius: 9px;
+            background: Theme.panel;
+            border-width: 4px;
+            border-color: touch.has-hover ? Theme.hover : Theme.accent;
+            if root.has-focus: FocusRing { width: parent.width + 12px; height: parent.height + 12px; }
         }
     }
 }
 
-component ValueRow {
+component ValueRow inherits Rectangle {
     in property <string> label;
-    in property <string> value-text;
+    in property <string> amount;
+    in property <int> segment: -1;
+    in property <bool> divider: true;
+    height: 37px;
     HorizontalLayout {
-        Text { text: label; color: Palette.foreground; }
-        Rectangle { }
-        Text { text: value-text; color: Palette.foreground; }
+        spacing: 10px;
+        if root.segment >= 0: Rectangle {
+            width: 10px;
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: Theme.segments[root.segment];
+            }
+        }
+        Label { text: root.label; color: Theme.muted; }
+        Rectangle {}
+        Figure { text: root.amount; }
+    }
+    if divider: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component TableRow inherits Rectangle {
+    in property <bool> header;
+    in property <int> index;
+    in property <[string]> cells;
+    height: 40px;
+    background: header || hover.has-hover ? Theme.tint : mod(index, 2) == 0 ? Theme.panel : Theme.canvas;
+    hover := TouchArea {}
+    for cell[i] in cells: Label {
+        x: i * parent.width / 5 + 14px;
+        width: parent.width / 5 - 28px;
+        horizontal-alignment: i == 0 ? left : right;
+        text: cell;
+        font-family: root.header ? "" : "Arial";
+        font-weight: root.header ? 650 : 500;
+        font-size: 15px;
+    }
+}
+
+component Schedule inherits Panel {
+    in property <length> inset;
+    in property <[AmortizationEntry]> rows;
+    in-out property <int> count;
+
+    VerticalLayout {
+        padding: 21px;
+        padding-left: root.inset + 1px;
+        padding-right: root.inset + 1px;
+        HorizontalLayout {
+            height: 46px;
+            Label { text: "Amortization Schedule"; font-size: 18px; font-weight: 650; }
+            Rectangle {}
+            LabeledSlider {
+                label: "Number of payments";
+                width: 288px;
+                minimum: 1;
+                maximum: 480;
+                value: root.count;
+                display: root.count;
+                changed(v) => { root.count = round(v); }
+            }
+        }
+        Rectangle { height: 16px; }
+        TableRow { header: true; cells: ["Payment #", "Payment", "Principal", "Interest", "Balance"]; }
+        FocusScope {
+            min-height: 40px;
+            accessible-role: list;
+            accessible-label: "Amortization Schedule";
+            key-pressed(event) => {
+                let end = min(0px, table.height - table.content-height);
+                if event.text == Key.DownArrow { table.content-y = max(end, table.content-y - 40px); }
+                else if event.text == Key.UpArrow { table.content-y = min(0px, table.content-y + 40px); }
+                else if event.text == Key.PageDown { table.content-y = max(end, table.content-y - table.height); }
+                else if event.text == Key.PageUp { table.content-y = min(0px, table.content-y + table.height); }
+                else if event.text == Key.End { table.content-y = end; }
+                else if event.text == Key.Home { table.content-y = 0px; }
+                else { return reject; }
+                accept
+            }
+            if self.has-focus: FocusRing { width: parent.width + 12px; height: parent.height + 12px; }
+            table := ScrollView {
+                min-height: 40px;
+                content-width: self.width;
+                content-height: root.rows.length * 40px;
+                horizontal-scrollbar-policy: always-off;
+                for row[i] in root.rows: TableRow {
+                    y: i * 40px;
+                    width: table.width;
+                    index: i;
+                    cells: [row.payment-number, row.payment-amount, row.principal-payment,
+                        row.interest-payment, row.remaining-balance];
+                }
+            }
+        }
     }
 }
 
 export component MortgageCalculatorUI inherits Window {
-    title: "Mortgage Calculator (Slint)";
-    min-width: 800px;
+    title: "Mortgage Calculator";
+    preferred-width: 1080px;
+    preferred-height: 780px;
+    min-width: 820px;
     min-height: 600px;
-    background: Palette.background;
-    default-font-size: 14px;
+    background: Theme.canvas;
+    default-font-size: 15px;
 
-    // Properties connected to Rust
-    out property <bool> is-dark: Palette.color-scheme == ColorScheme.dark;
-    public function apply-theme(dark: bool) {
-        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
-    }
-    in property <float> property-value: 300000;
-    in-out property <float> down-payment: 60000;
-    in property <float> interest-rate: 5.5;
-    in property <int> loan-term: 30;
-    in property <float> property-tax: 3000;
-    in property <float> home-insurance: 1200;
-    in property <float> pmi-rate: 0.5;
-    in property <float> hoa-monthly: 0;
+    in-out property <bool> is-dark <=> Theme.dark;
+    private property <bool> compact: root.width <= 950px;
+    private property <length> inset: compact ? 16px : 24px;
+    private property <length> margin: compact ? 16px : 28px;
+    private property <bool> show-amortization;
+    private property <int> count: 12;
+    in-out property <float> property-value;
+    in-out property <float> down-payment;
+    in-out property <float> interest-rate;
+    in-out property <int> loan-term;
+    in-out property <float> property-tax;
+    in-out property <float> home-insurance;
+    in-out property <float> pmi-rate;
+    in-out property <float> hoa-monthly;
 
     in property <string> total-monthly;
-    in property <string> principal-interest;
-    in property <string> tax-monthly;
-    in property <string> insurance-monthly;
-    in property <string> pmi-monthly;
-    in property <string> hoa-fee;
+    in property <[PaymentPart]> breakdown;
     in property <string> ltv-ratio;
     in property <string> total-loan-cost;
     in property <string> total-interest;
 
-    in property <bool> show-amortization: false;
-    in-out property <float> num-payments-to-show: 12;
-
     pure callback schedule-model(float, float, int, int) -> [AmortizationEntry];
-    private property <[AmortizationEntry]> amortization-schedule:
-        schedule-model(property-value - down-payment, interest-rate, loan-term, Math.round(num-payments-to-show));
-
-    pure callback whole-dollars(float) -> string;
+    pure callback currency(float) -> string;
     pure callback percent(float, int) -> string;
+    pure callback term-text(int) -> string;
+    callback inputs-changed();
 
-    // Callbacks to Rust
-    callback inputs-changed(
-        float, // property value
-        float, // down payment
-        float, // interest rate
-        int,   // loan term
-        float, // property tax
-        float, // insurance
-        float, // pmi rate
-        float  // hoa
-    );
-    callback toggle-theme();
-    callback toggle-amortization();
+    changed is-dark => { Palette.color-scheme = is-dark ? ColorScheme.dark : ColorScheme.light; }
+    changed show-amortization => {
+        scroll.content-y = show-amortization ? min(0px, scroll.height - scroll.content-height) : 0px;
+    }
 
-    VerticalLayout {
-        padding: 20px;
-        spacing: 20px;
-
-        // Header
+    shell := Rectangle {
+        width: min(root.width, 1200px);
         HorizontalLayout {
-            Text {
-                text: "Mortgage Calculator";
-                font-size: 24px;
-                font-weight: 700;
-                color: Palette.foreground;
-            }
-            Rectangle { } // Spacer
-            Button {
-                text: show-amortization ? "Hide Amortization" : "Show Amortization";
-                primary: true;
-                clicked => { toggle-amortization(); }
-            }
-            Rectangle { }
-            HorizontalLayout {
-                spacing: 10px;
-                alignment: center;
-                Text {
-                    text: "Dark Mode";
-                    vertical-alignment: center;
-                    color: Palette.foreground;
-                }
-                CheckBox {
-                    checked: is-dark;
-                    toggled => { toggle-theme(); }
+            y: 0;
+            height: 72px;
+            padding-left: root.margin;
+            padding-right: root.margin;
+            spacing: 12px;
+            Label { text: "Mortgage Calculator"; font-size: 23px; font-weight: 700; }
+            Rectangle {}
+            Label { text: "Dark Mode"; }
+            Rectangle {
+                width: 42px;
+                Action {
+                    height: 24px;
+                    accessible-label: "Dark Mode";
+                    accessible-checkable: true;
+                    accessible-checked: root.is-dark;
+                    activate => { root.is-dark = !root.is-dark; }
+                    Rectangle {
+                        border-radius: 12px;
+                        background: root.is-dark ? Theme.accent : Theme.muted;
+                        Rectangle {
+                            x: root.is-dark ? 21px : 3px;
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: Theme.on-accent;
+                        }
+                    }
                 }
             }
         }
 
-        ScrollView {
-            vertical-stretch: 1;
-            HorizontalLayout {
-                spacing: 30px;
-                padding-right: 12px;
-
-                // Inputs
-                GroupBox {
-                    title: "Loan Information";
+        scroll := ScrollView {
+            y: 72px;
+            height: parent.height - self.y;
+            content-width: self.width;
+            content-height: columns.height + 24px + (root.show-amortization ? 20px + root.schedule-height : 0px);
+            horizontal-scrollbar-policy: always-off;
+            columns := HorizontalLayout {
+                y: 0;
+                x: root.margin;
+                width: shell.width - 2 * root.margin;
+                height: 675px;
+                spacing: 20px;
+                Panel {
+                    width: (columns.width - 20px) / 2;
                     VerticalLayout {
-                        spacing: 8px;
-
+                        padding: 21px;
+                        padding-left: root.inset + 1px;
+                        padding-right: root.inset + 1px;
+                        alignment: space-between;
+                        Heading { text: "Loan Information"; }
                         LabeledSlider {
-                            label: "Property Value: " + whole-dollars(property-value);
-                            value: property-value;
+                            label: "Property Value";
                             minimum: 50000;
                             maximum: 2000000;
-                            changed(v) => { inputs-changed(v, down-payment, interest-rate, loan-term, property-tax, home-insurance, pmi-rate, hoa-monthly); }
+                            step: 5000;
+                            value: root.property-value;
+                            display: root.currency(root.property-value);
+                            changed(v) => { root.property-value = v; root.inputs-changed(); }
                         }
-
                         LabeledSlider {
-                            label: "Down Payment: " + whole-dollars(down-payment);
-                            value <=> down-payment;
-                            minimum: 0;
-                            maximum: property-value;
-                            changed(v) => { inputs-changed(property-value, v, interest-rate, loan-term, property-tax, home-insurance, pmi-rate, hoa-monthly); }
+                            label: "Down Payment";
+                            maximum: root.property-value;
+                            step: 1000;
+                            value: root.down-payment;
+                            display: root.currency(root.down-payment);
+                            changed(v) => { root.down-payment = v; root.inputs-changed(); }
                         }
-
-                        Text {
-                            text: "Down Payment (%): " + percent(down-payment / property-value * 100, 1);
-                            color: Palette.foreground;
+                        Rectangle {
+                            height: 40px;
+                            background: Theme.tint;
+                            border-radius: 9px;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Label { text: "Down Payment"; font-size: 13px; color: Theme.muted; }
+                                Figure { text: root.percent(root.down-payment / root.property-value * 100, 1); color: Theme.accent; font-size: 13px; }
+                                Rectangle {}
+                                Label { text: "Loan Amount"; font-size: 13px; color: Theme.muted; }
+                                Figure { text: root.currency(root.property-value - root.down-payment); color: Theme.accent; font-size: 13px; }
+                            }
                         }
-
                         LabeledSlider {
-                            label: "Interest Rate: " + percent(interest-rate, 3);
-                            value: interest-rate;
-                            minimum: 0;
+                            label: "Interest Rate";
                             maximum: 15;
                             step: 0.125;
-                            changed(v) => { inputs-changed(property-value, down-payment, v, loan-term, property-tax, home-insurance, pmi-rate, hoa-monthly); }
+                            value: root.interest-rate;
+                            display: root.percent(root.interest-rate, 3);
+                            changed(v) => { root.interest-rate = v; root.inputs-changed(); }
                         }
-
                         LabeledSlider {
-                            label: "Loan Term: " + loan-term + " years";
-                            value: loan-term;
+                            label: "Loan Term";
                             minimum: 1;
                             maximum: 40;
-                            changed(v) => { inputs-changed(property-value, down-payment, interest-rate, Math.round(v), property-tax, home-insurance, pmi-rate, hoa-monthly); }
+                            value: root.loan-term;
+                            display: root.term-text(root.loan-term);
+                            changed(v) => { root.loan-term = v; root.inputs-changed(); }
                         }
-
-                        GroupBox {
-                            title: "Additional Costs";
-                            VerticalLayout {
-                                spacing: 10px;
-                                LabeledSlider {
-                                    label: "Property Tax ($/yr): " + whole-dollars(property-tax);
-                                    value: property-tax;
-                                    minimum: 0;
-                                    maximum: 20000;
-                                    changed(v) => { inputs-changed(property-value, down-payment, interest-rate, loan-term, v, home-insurance, pmi-rate, hoa-monthly); }
-                                }
-                                LabeledSlider {
-                                    label: "Insurance ($/yr): " + whole-dollars(home-insurance);
-                                    value: home-insurance;
-                                    minimum: 0;
-                                    maximum: 5000;
-                                    changed(v) => { inputs-changed(property-value, down-payment, interest-rate, loan-term, property-tax, v, pmi-rate, hoa-monthly); }
-                                }
-                                LabeledSlider {
-                                    label: "PMI Rate: " + percent(pmi-rate, 2);
-                                    value: pmi-rate;
-                                    minimum: 0;
-                                    maximum: 2;
-                                    step: 0.01;
-                                    changed(v) => { inputs-changed(property-value, down-payment, interest-rate, loan-term, property-tax, home-insurance, Math.round(v * 100) / 100, hoa-monthly); }
-                                }
-                                LabeledSlider {
-                                    label: "HOA Fee ($/mo): " + whole-dollars(hoa-monthly);
-                                    value: hoa-monthly;
-                                    minimum: 0;
-                                    maximum: 1000;
-                                    step: 10;
-                                    changed(v) => { inputs-changed(property-value, down-payment, interest-rate, loan-term, property-tax, home-insurance, pmi-rate, Math.round(v)); }
-                                }
-                            }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Heading { text: "Additional Costs"; }
+                        LabeledSlider {
+                            label: "Property Tax";
+                            unit: "annual";
+                            maximum: 20000;
+                            step: 100;
+                            value: root.property-tax;
+                            display: root.currency(root.property-tax);
+                            changed(v) => { root.property-tax = v; root.inputs-changed(); }
+                        }
+                        LabeledSlider {
+                            label: "Home Insurance";
+                            unit: "annual";
+                            maximum: 5000;
+                            step: 50;
+                            value: root.home-insurance;
+                            display: root.currency(root.home-insurance);
+                            changed(v) => { root.home-insurance = v; root.inputs-changed(); }
+                        }
+                        LabeledSlider {
+                            label: "PMI Rate";
+                            unit: "annual";
+                            maximum: 2;
+                            step: 0.01;
+                            value: root.pmi-rate;
+                            display: root.percent(root.pmi-rate, 2);
+                            changed(v) => { root.pmi-rate = v; root.inputs-changed(); }
+                        }
+                        LabeledSlider {
+                            label: "HOA Fee";
+                            unit: "monthly";
+                            maximum: 1000;
+                            step: 10;
+                            value: root.hoa-monthly;
+                            display: root.currency(root.hoa-monthly);
+                            changed(v) => { root.hoa-monthly = v; root.inputs-changed(); }
                         }
                     }
                 }
-
-                // Results
-                GroupBox {
-                    title: "Monthly Payment Breakdown";
-                    VerticalLayout {
-                        spacing: 20px;
-                        alignment: start;
-
+                VerticalLayout {
+                    spacing: 20px;
+                    Panel {
+                        height: 408px;
                         Rectangle {
-                            background: Palette.background;
-                            border-radius: 8px;
-                            height: 100px;
+                            y: 1px;
+                            width: parent.width - 2px;
+                            height: 123px;
+                            border-top-left-radius: 17px;
+                            border-top-right-radius: 17px;
+                            background: Theme.hero;
+                            if !root.compact && parent.width > hero-amount.preferred-width + 2 * root.inset + 148px: Path {
+                                x: parent.width - root.inset - self.width;
+                                width: 136px;
+                                height: 84px;
+                                viewbox-width: 136;
+                                viewbox-height: 84;
+                                stroke: #90E5D1;
+                                stroke-width: 1.6px;
+                                commands: "M4 75h128M26 75V39L55 12l29 27v36M19 41 55 7l36 34M55 7h34l27 34H91M109 41v34M43 75V50h18v25M70 50h6v10h-6zM93 50h8v10h-8z M55 27a6 6 0 1 0 0 12a6 6 0 1 0 0 -12 M14 75V58m0 8c-13 0-5-23 0-23s13 23 0 23Zm106 9V55m0 11c-15 0-5-26 0-26s15 26 0 26Z";
+                            }
                             VerticalLayout {
+                                padding-left: root.inset;
                                 alignment: center;
-                                Text {
-                                    text: "Total Monthly Payment";
-                                    horizontal-alignment: center;
-                                    color: Palette.foreground;
+                                Label { text: "Total Monthly Payment"; color: white; font-size: 16px; height: 24px; font-weight: 550; }
+                                hero-amount := Label { text: root.total-monthly; color: white; font-size: 44px; height: 54px; font-weight: 700; }
+                            }
+                        }
+                        VerticalLayout {
+                            padding-top: 144px;
+                            padding-left: root.inset + 1px;
+                            padding-right: root.inset + 1px;
+                            alignment: start;
+                            Heading { text: "Monthly Payment Breakdown"; }
+                            Rectangle { height: 14px; }
+                            Rectangle {
+                                height: 10px;
+                                border-radius: 5px;
+                                background: Theme.track;
+                                clip: true;
+                                for part[i] in root.breakdown: Rectangle {
+                                    x: parent.width * part.start;
+                                    width: parent.width * part.share;
+                                    background: Theme.segments[i];
                                 }
-                                Text {
-                                    text: total-monthly;
-                                    font-size: 32px;
-                                    font-weight: 700;
-                                    horizontal-alignment: center;
-                                    color: Palette.foreground;
+                            }
+                            Rectangle { height: 10px; }
+                            for part[i] in root.breakdown: ValueRow {
+                                label: part.label;
+                                amount: part.amount;
+                                segment: i;
+                                divider: i < root.breakdown.length - 1;
+                            }
+                        }
+                    }
+                    Panel {
+                        VerticalLayout {
+                            padding: 21px;
+                            padding-left: root.inset + 1px;
+                            padding-right: root.inset + 1px;
+                            Heading { text: "Loan Statistics"; }
+                            Rectangle { height: 10px; }
+                            ValueRow { label: "Loan-to-Value (LTV)"; amount: root.ltv-ratio; }
+                            ValueRow { label: "Total Loan Cost"; amount: root.total-loan-cost; }
+                            ValueRow { label: "Total Interest"; amount: root.total-interest; divider: false; }
+                            Rectangle { height: 16px; }
+                            button := Action {
+                                height: 44px;
+                                accessible-label: caption.text;
+                                activate => { root.show-amortization = !root.show-amortization; }
+                                Rectangle {
+                                    border-radius: 10px;
+                                    background: button.hovered ? Theme.hover : Theme.accent;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 12px;
+                                        caption := Label {
+                                            text: root.show-amortization ? "Hide Amortization Schedule" : "Show Amortization Schedule";
+                                            color: Theme.on-accent;
+                                            font-weight: 650;
+                                        }
+                                        Rectangle {
+                                            width: 10px;
+                                            Path {
+                                                height: 6px;
+                                                stroke: Theme.on-accent;
+                                                stroke-width: 2px;
+                                                commands: root.show-amortization ? "M0 5 L5 0 L10 5" : "M0 0 L5 5 L10 0";
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-
-                        VerticalLayout {
-                            spacing: 8px;
-                            ValueRow { label: "Principal & Interest:"; value-text: principal-interest; }
-                            ValueRow { label: "Property Tax:"; value-text: tax-monthly; }
-                            ValueRow { label: "Home Insurance:"; value-text: insurance-monthly; }
-                            ValueRow { label: "PMI:"; value-text: pmi-monthly; }
-                            ValueRow { label: "HOA Fee:"; value-text: hoa-fee; }
-                        }
-
-                        Rectangle { height: 1px; background: Palette.border; }
-
-                        VerticalLayout {
-                            spacing: 8px;
-                            Text { text: "Loan Statistics"; font-weight: 700; color: Palette.foreground; }
-                            ValueRow { label: "LTV Ratio:"; value-text: ltv-ratio; }
-                            ValueRow { label: "Total Loan Cost:"; value-text: total-loan-cost; }
-                            ValueRow { label: "Total Interest:"; value-text: total-interest; }
-                        }
                     }
                 }
             }
-        }
 
-        // Amortization Schedule
-        if show-amortization : VerticalLayout {
-            vertical-stretch: 0;
-            spacing: 10px;
-            Text { text: "Amortization Schedule"; font-size: 18px; font-weight: 700; color: Palette.foreground; }
-            HorizontalLayout {
-                spacing: 10px;
-                alignment: start;
-                Text { text: "Show payments: "; vertical-alignment: center; color: Palette.foreground; }
-                Slider {
-                    width: 200px;
-                    minimum: 1;
-                    maximum: loan-term * 12;
-                    step: 1;
-                    value <=> num-payments-to-show;
-                    changed(v) => { num-payments-to-show = Math.round(v); }
-                }
-                Text { text: Math.round(num-payments-to-show); vertical-alignment: center; color: Palette.foreground; }
-            }
-
-            Rectangle {
-                background: Palette.alternate-background;
-                height: min(250px, table.preferred-height);
-                border-radius: 4px;
-                border-width: 1px;
-                border-color: Palette.border;
-                ScrollView {
-                    table := VerticalLayout {
-                        padding: 10px;
-                        alignment: start;
-                        // Table Header
-                        HorizontalLayout {
-                            padding: 5px;
-                            Text { text: "Pmt #"; width: 60px; font-weight: 700; color: Palette.foreground; }
-                            Text { text: "Payment"; width: 130px; font-weight: 700; color: Palette.foreground; }
-                            Text { text: "Principal"; width: 130px; font-weight: 700; color: Palette.foreground; }
-                            Text { text: "Interest"; width: 130px; font-weight: 700; color: Palette.foreground; }
-                            Text { text: "Balance"; width: 150px; font-weight: 700; color: Palette.foreground; }
-                        }
-                        for entry in amortization-schedule : HorizontalLayout {
-                            padding: 5px;
-                            Text { text: entry.payment-number; width: 60px; color: Palette.foreground; }
-                            Text { text: entry.payment-amount; width: 130px; color: Palette.foreground; }
-                            Text { text: entry.principal-payment; width: 130px; color: Palette.foreground; }
-                            Text { text: entry.interest-payment; width: 130px; color: Palette.foreground; }
-                            Text { text: entry.remaining-balance; width: 150px; color: Palette.foreground; }
-                        }
-                    }
-                }
+            if root.show-amortization: Schedule {
+                x: root.margin;
+                y: columns.height + 20px;
+                width: columns.width;
+                height: root.schedule-height;
+                inset: root.inset;
+                count <=> root.count;
+                rows: root.rows;
             }
         }
     }
+    private property <[AmortizationEntry]> rows:
+        schedule-model(property-value - down-payment, interest-rate, loan-term, count);
+    // Panel padding, controls and spacing precede the capped table viewport.
+    private property <length> schedule-height: 2 * 21px + 46px + 16px + min(360px, (rows.length + 1) * 40px);
 }
