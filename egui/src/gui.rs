@@ -1,332 +1,568 @@
-use egui::{Color32, Grid, Label, RichText, Slider, Ui};
+mod format;
+mod style;
 
-use crate::calculator::MortgageCalculator;
-use crate::models::{MortgageInputs, MortgagePayment};
+use crate::{calculator::MortgageCalculator, models::MortgageInputs};
+use egui::{
+    Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Response, ScrollArea, Sense, Slider,
+    StrokeKind, Theme, Ui, WidgetInfo, pos2, vec2,
+};
+use format::{segments, usd};
+use style::{Palette, figure, text};
 
 pub struct MortgageCalculatorApp {
     inputs: MortgageInputs,
-    payment: MortgagePayment,
-    show_amortization: bool,
-    num_amortization_entries: usize,
+    expanded: bool,
+    payments: usize,
 }
 
-impl Default for MortgageCalculatorApp {
-    fn default() -> Self {
-        let inputs = MortgageInputs::default();
-        let payment = MortgageCalculator::calculate_payment(&inputs);
-
+impl MortgageCalculatorApp {
+    pub fn new(ctx: &egui::Context) -> Self {
+        style::platform_font(ctx);
         Self {
-            inputs,
-            payment,
-            show_amortization: false,
-            num_amortization_entries: 12, // Show first year by default
+            inputs: MortgageInputs::default(),
+            expanded: false,
+            payments: 12,
         }
     }
 }
 
 impl eframe::App for MortgageCalculatorApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Mortgage Calculator");
-
-            ui.add_space(10.0);
-
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                self.render_input_panel(ui);
-
-                ui.add_space(20.0);
-
-                self.render_results_panel(ui);
-
-                ui.add_space(20.0);
-
-                if self.show_amortization {
-                    self.render_amortization_panel(ui);
-                }
+        // eframe follows the system theme until the first explicit selection.
+        let dark = ui.ctx().theme() == Theme::Dark;
+        let p = Palette::new(dark);
+        let width = ui.available_width();
+        let padding = if width <= 950. { 16 } else { 24 };
+        let side = ((width - 1200.) / 2.).max(if width <= 950. { 16. } else { 28. });
+        egui::CentralPanel::default()
+            .frame(Frame::NONE.fill(p.canvas))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(20., 0.);
+                ui.spacing_mut().interact_size.y = 24.;
+                ui.spacing_mut().scroll.fade.strength = 0.;
+                let mut shell = ui.new_child(
+                    egui::UiBuilder::new().max_rect(ui.max_rect().shrink2(vec2(side, 0.))),
+                );
+                p.header(&mut shell, dark);
+                ScrollArea::vertical().show(&mut shell, |ui| {
+                    let was_expanded = self.expanded;
+                    ui.columns_const(|[left, right]| {
+                        p.card(padding)
+                            .show(left, |ui| p.inputs(ui, &mut self.inputs));
+                        p.results(right, padding, &self.inputs, &mut self.expanded);
+                    });
+                    if self.expanded {
+                        ui.add_space(20.);
+                        p.card(padding)
+                            .show(ui, |ui| p.schedule(ui, &self.inputs, &mut self.payments));
+                    }
+                    ui.add_space(24.);
+                    if self.expanded && !was_expanded {
+                        ui.scroll_to_cursor(Some(Align::BOTTOM));
+                    }
+                });
             });
-        });
     }
 }
 
-impl MortgageCalculatorApp {
-    /// Update calculations when inputs change
-    fn update_calculations(&mut self) {
-        // Ensure loan amount is correctly calculated from property value and down payment
-        self.inputs.loan_amount = self.inputs.property_value - self.inputs.down_payment;
+fn row<R>(ui: &mut Ui, height: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.spacing_mut().item_spacing.x = 0.;
+            contents(ui)
+        },
+    )
+    .inner
+}
 
-        // Recalculate the monthly payment
-        self.payment = MortgageCalculator::calculate_payment(&self.inputs);
+fn right(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
+    ui.with_layout(Layout::right_to_left(Align::Center), contents);
+}
+
+impl Palette {
+    fn card(&self, padding: i8) -> Frame {
+        Frame::NONE
+            .fill(self.panel)
+            .stroke((1., self.border))
+            .corner_radius(18)
+            .shadow(egui::epaint::Shadow {
+                offset: [0, 3],
+                blur: 8,
+                spread: 0,
+                color: Color32::from_rgba_unmultiplied(8, 30, 50, 8),
+            })
+            .inner_margin(Margin::symmetric(padding, 20))
     }
 
-    /// Render the input form
-    fn render_input_panel(&mut self, ui: &mut Ui) {
-        ui.heading("Loan Information");
-
-        ui.group(|ui| {
-            Grid::new("loan_inputs_grid")
-                .num_columns(2)
-                .spacing([10.0, 10.0])
-                .show(ui, |ui| {
-                    // Property Value
-                    ui.label("Property Value ($):");
-                    let property_value_response = ui.add(
-                        Slider::new(&mut self.inputs.property_value, 50_000.0..=2_000_000.0)
-                            .step_by(5_000.0)
-                            .smart_aim(true),
-                    );
-                    ui.end_row();
-
-                    // Down Payment
-                    ui.label("Down Payment ($):");
-                    let down_payment_response = ui.add(
-                        Slider::new(
-                            &mut self.inputs.down_payment,
-                            0.0..=self.inputs.property_value,
-                        )
-                        .step_by(5_000.0)
-                        .smart_aim(true),
-                    );
-                    ui.end_row();
-
-                    // Down Payment Percentage (calculated)
-                    let down_payment_percent = if self.inputs.property_value > 0.0 {
-                        self.inputs.down_payment / self.inputs.property_value * 100.0
-                    } else {
-                        0.0
-                    };
-                    ui.label("Down Payment (%):");
-                    ui.label(format!("{:.1}%", down_payment_percent));
-                    ui.end_row();
-
-                    // Loan Amount (calculated)
-                    self.inputs.loan_amount = self.inputs.property_value - self.inputs.down_payment;
-                    ui.label("Loan Amount ($):");
-                    ui.label(format!("${:.2}", self.inputs.loan_amount));
-                    ui.end_row();
-
-                    // Interest Rate
-                    ui.label("Interest Rate (%):");
-                    let interest_rate_response = ui.add(
-                        Slider::new(&mut self.inputs.interest_rate, 0.0..=15.0)
-                            .step_by(0.125)
-                            .smart_aim(true),
-                    );
-                    ui.end_row();
-
-                    // Loan Term
-                    ui.label("Loan Term (years):");
-                    let loan_term_response =
-                        ui.add(Slider::new(&mut self.inputs.loan_term_years, 1..=40).step_by(1.0));
-                    ui.end_row();
-
-                    // Update calculations if any loan-related input has changed
-                    if property_value_response.changed()
-                        || down_payment_response.changed()
-                        || interest_rate_response.changed()
-                        || loan_term_response.changed()
-                    {
-                        self.update_calculations();
-                    }
-                });
-        });
-
-        ui.add_space(10.0);
-        ui.heading("Additional Costs");
-
-        ui.group(|ui| {
-            Grid::new("additional_costs_grid")
-                .num_columns(2)
-                .spacing([10.0, 10.0])
-                .show(ui, |ui| {
-                    // Property Tax
-                    ui.label("Property Tax ($/year):");
-                    let property_tax_response = ui.add(
-                        Slider::new(&mut self.inputs.property_tax_annual, 0.0..=20_000.0)
-                            .step_by(100.0),
-                    );
-                    ui.end_row();
-
-                    // Home Insurance
-                    ui.label("Home Insurance ($/year):");
-                    let insurance_response = ui.add(
-                        Slider::new(&mut self.inputs.home_insurance_annual, 0.0..=5_000.0)
-                            .step_by(50.0),
-                    );
-                    ui.end_row();
-
-                    // PMI Rate
-                    ui.label("PMI Rate (%):");
-                    let pmi_response =
-                        ui.add(Slider::new(&mut self.inputs.pmi_rate, 0.0..=2.0).step_by(0.01));
-                    ui.end_row();
-
-                    // HOA Fees
-                    ui.label("HOA Fees ($/month):");
-                    let hoa_response = ui.add(
-                        Slider::new(&mut self.inputs.hoa_monthly, 0.0..=1_000.0).step_by(10.0),
-                    );
-                    ui.end_row();
-
-                    // Update calculations if any additional cost has changed
-                    if property_tax_response.changed()
-                        || insurance_response.changed()
-                        || pmi_response.changed()
-                        || hoa_response.changed()
-                    {
-                        self.update_calculations();
-                    }
-                });
+    fn heading(&self, ui: &mut Ui, title: &str) {
+        row(ui, 24., |ui| {
+            ui.label(text(title, 18., 650., self.ink));
         });
     }
 
-    /// Render the results panel with payment breakdown
-    fn render_results_panel(&mut self, ui: &mut Ui) {
-        ui.heading("Monthly Payment Breakdown");
+    fn focus(&self, ui: &Ui, response: &Response, radius: u8) {
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                response.rect.expand(3.),
+                radius,
+                (3., self.accent),
+                StrokeKind::Outside,
+            );
+        }
+    }
 
-        ui.group(|ui| {
-            // Format the total monthly payment with a larger, bold font
-            let total_text = RichText::new(format!("${:.2}", self.payment.total_monthly))
-                .size(24.0)
-                .color(Color32::from_rgb(0, 128, 0))
-                .strong();
-
-            ui.vertical_centered(|ui| {
-                ui.add_space(5.0);
-                ui.label("Total Monthly Payment");
-                ui.label(total_text);
-                ui.add_space(5.0);
+    fn header(&self, ui: &mut Ui, dark: bool) {
+        row(ui, 72., |ui| {
+            if cfg!(target_os = "macos") {
+                ui.add_space(78.);
+            }
+            ui.label(text("Mortgage Calculator", 23., 700., self.ink));
+            right(ui, |ui| {
+                let (rect, response) = ui.allocate_exact_size(vec2(42., 24.), Sense::click());
+                response.widget_info(|| {
+                    WidgetInfo::selected(egui::Role::CheckBox, true, dark, "Dark Mode")
+                });
+                if response.clicked() {
+                    ui.ctx()
+                        .set_theme(if dark { Theme::Light } else { Theme::Dark });
+                }
+                ui.painter()
+                    .rect_filled(rect, 12, if dark { self.accent } else { self.muted });
+                ui.painter().circle_filled(
+                    rect.center() + vec2(if dark { 9. } else { -9. }, 0.),
+                    9.,
+                    self.contrast,
+                );
+                self.focus(ui, &response, 15);
+                ui.add_space(12.);
+                ui.label(text("Dark Mode", 15., 500., self.ink));
             });
+        });
+    }
 
-            ui.separator();
+    fn slider<T: egui::emath::Numeric>(
+        &self,
+        ui: &mut Ui,
+        (name, hint): (&str, &str),
+        value: &mut T,
+        range: std::ops::RangeInclusive<T>,
+        step: f64,
+        display: impl Fn(T) -> String,
+    ) {
+        let min = range.start().to_f64();
+        let max = range.end().to_f64();
+        let label_id = row(ui, 22., |ui| {
+            let id = ui.label(text(name, 15., 500., self.ink)).id;
+            if !hint.is_empty() {
+                ui.add_space(4.);
+                ui.label(text(hint, 13., 500., self.muted));
+            }
+            right(ui, |ui| {
+                ui.label(figure(display(*value), 15., 650., self.accent));
+            });
+            id
+        });
+        let response = ui
+            .scope(|ui| {
+                ui.spacing_mut().slider_width = ui.available_width();
+                ui.set_opacity(0.);
+                ui.add(
+                    Slider::new(value, range)
+                        .step_by(step)
+                        .show_value(false)
+                        .smart_aim(false),
+                )
+            })
+            .inner
+            .labelled_by(label_id);
+        // The inline label precedes the slider, so refresh it in this frame.
+        if response.changed() {
+            ui.ctx().request_discard("slider value changed");
+        }
+        let rect = response.rect;
+        let fraction = ((value.to_f64() - min) / (max - min)) as f32;
+        let x = egui::lerp(rect.x_range().shrink(8.5), fraction);
+        let center = pos2(x, rect.center().y);
+        let track = Rect::from_center_size(rect.center(), vec2(rect.width(), 5.));
+        ui.painter().rect_filled(track, 3, self.track);
+        ui.painter()
+            .rect_filled(track.with_max_x(x), 3, self.accent);
+        let ring = if response.hovered() || response.dragged() {
+            self.hover
+        } else {
+            self.accent
+        };
+        let shadow = egui::epaint::Shadow {
+            offset: [0, 1],
+            blur: 3,
+            spread: 0,
+            color: Color32::from_rgba_unmultiplied(8, 30, 50, 51),
+        };
+        ui.painter()
+            .add(shadow.as_shape(Rect::from_center_size(center, vec2(17., 17.)), 9));
+        ui.painter().circle_filled(center, 8.5, ring);
+        ui.painter().circle_filled(center, 4.5, self.panel);
+        self.focus(ui, &response, 8);
+    }
 
-            Grid::new("payment_breakdown_grid")
-                .num_columns(2)
-                .spacing([10.0, 10.0])
-                .show(ui, |ui| {
-                    // Principal and Interest
-                    ui.label("Principal & Interest:");
-                    ui.label(format!("${:.2}", self.payment.principal_interest));
-                    ui.end_row();
-
-                    // Property Tax
-                    ui.label("Property Tax:");
-                    ui.label(format!("${:.2}", self.payment.property_tax));
-                    ui.end_row();
-
-                    // Home Insurance
-                    ui.label("Home Insurance:");
-                    ui.label(format!("${:.2}", self.payment.home_insurance));
-                    ui.end_row();
-
-                    // PMI (only show if applicable)
-                    if self.payment.pmi > 0.0 {
-                        ui.label("Private Mortgage Insurance:");
-                        ui.label(format!("${:.2}", self.payment.pmi));
-                        ui.end_row();
-                    }
-
-                    // HOA (only show if applicable)
-                    if self.payment.hoa > 0.0 {
-                        ui.label("HOA Fees:");
-                        ui.label(format!("${:.2}", self.payment.hoa));
-                        ui.end_row();
-                    }
+    fn inputs(&self, ui: &mut Ui, i: &mut MortgageInputs) {
+        self.heading(ui, "Loan Information");
+        ui.add_space(18.);
+        self.slider(
+            ui,
+            ("Property Value", ""),
+            &mut i.property_value,
+            50_000.0..=2_000_000.,
+            5000.,
+            usd,
+        );
+        ui.add_space(15.);
+        self.slider(
+            ui,
+            ("Down Payment", ""),
+            &mut i.down_payment,
+            0.0..=i.property_value,
+            5000.,
+            usd,
+        );
+        i.loan_amount = i.property_value - i.down_payment;
+        ui.add_space(15.);
+        Frame::NONE
+            .fill(self.tint)
+            .corner_radius(9)
+            .inner_margin(Margin::symmetric(12, 9))
+            .show(ui, |ui| {
+                row(ui, 22., |ui| {
+                    ui.label(text("Down Payment", 13., 500., self.muted));
+                    ui.add_space(8.);
+                    ui.label(figure(
+                        format!("{:.1}%", 100. * i.down_payment / i.property_value),
+                        13.,
+                        650.,
+                        self.accent,
+                    ));
+                    right(ui, |ui| {
+                        ui.label(figure(usd(i.loan_amount), 13., 650., self.accent));
+                        ui.add_space(8.);
+                        ui.label(text("Loan Amount", 13., 500., self.muted));
+                    });
                 });
-
-            ui.add_space(10.0);
-
-            // Loan Statistics
-            ui.separator();
-            ui.label(RichText::new("Loan Statistics").strong());
-
-            Grid::new("loan_stats_grid")
-                .num_columns(2)
-                .spacing([10.0, 10.0])
-                .show(ui, |ui| {
-                    // Loan-to-Value Ratio
-                    let ltv = MortgageCalculator::calculate_ltv(
-                        self.inputs.property_value,
-                        self.inputs.loan_amount,
-                    );
-                    ui.label("Loan-to-Value Ratio:");
-                    ui.label(format!("{:.1}%", ltv));
-                    ui.end_row();
-
-                    // Total Cost of Loan
-                    let total_cost = MortgageCalculator::calculate_total_cost(
-                        self.inputs.loan_amount,
-                        self.payment.principal_interest,
-                        self.inputs.loan_term_years,
-                    );
-                    ui.label("Total Loan Cost:");
-                    ui.label(format!("${:.2}", total_cost));
-                    ui.end_row();
-
-                    // Total Interest Paid
-                    let total_interest = total_cost - self.inputs.loan_amount;
-                    ui.label("Total Interest Paid:");
-                    ui.label(format!("${:.2}", total_interest));
-                    ui.end_row();
-                });
-
-            ui.add_space(10.0);
-
-            // Amortization Schedule Button
-            if ui
-                .button(if self.show_amortization {
-                    "Hide Amortization Schedule"
+            });
+        ui.add_space(15.);
+        self.slider(
+            ui,
+            ("Interest Rate", ""),
+            &mut i.interest_rate,
+            0.0..=15.,
+            0.125,
+            |v| format!("{v:.3}%"),
+        );
+        ui.add_space(15.);
+        self.slider(
+            ui,
+            ("Loan Term", ""),
+            &mut i.loan_term_years,
+            1..=40,
+            1.,
+            |v| {
+                if v == 1 {
+                    "1 year".into()
                 } else {
-                    "Show Amortization Schedule"
-                })
-                .clicked()
-            {
-                self.show_amortization = !self.show_amortization;
+                    format!("{v} years")
+                }
+            },
+        );
+        ui.add_space(15.);
+        let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.), Sense::hover());
+        ui.painter().rect_filled(rule, 0, self.border);
+        ui.add_space(16.);
+        self.heading(ui, "Additional Costs");
+        ui.add_space(19.);
+        self.slider(
+            ui,
+            ("Property Tax", "annual"),
+            &mut i.property_tax_annual,
+            0.0..=20000.,
+            100.,
+            usd,
+        );
+        ui.add_space(16.);
+        self.slider(
+            ui,
+            ("Home Insurance", "annual"),
+            &mut i.home_insurance_annual,
+            0.0..=5000.,
+            50.,
+            usd,
+        );
+        ui.add_space(16.);
+        self.slider(
+            ui,
+            ("PMI Rate", "annual"),
+            &mut i.pmi_rate,
+            0.0..=2.,
+            0.01,
+            |v| format!("{v:.2}%"),
+        );
+        ui.add_space(16.);
+        self.slider(
+            ui,
+            ("HOA Fee", "monthly"),
+            &mut i.hoa_monthly,
+            0.0..=1000.,
+            10.,
+            usd,
+        );
+    }
+
+    fn result_row(
+        &self,
+        ui: &mut Ui,
+        label: &str,
+        value: String,
+        dot: Option<Color32>,
+        last: bool,
+    ) {
+        row(ui, 37., |ui| {
+            if let Some(color) = dot {
+                let (rect, _) = ui.allocate_exact_size(vec2(10., 10.), Sense::hover());
+                ui.painter().circle_filled(rect.center(), 5., color);
+                ui.add_space(10.);
+            }
+            ui.label(text(label, 15., 500., self.muted));
+            right(ui, |ui| {
+                ui.label(figure(value, 15., 650., self.ink));
+            });
+            if !last {
+                ui.painter().hline(
+                    ui.max_rect().x_range(),
+                    ui.max_rect().bottom(),
+                    (1., self.border),
+                );
             }
         });
     }
 
-    /// Render the amortization schedule panel
-    fn render_amortization_panel(&mut self, ui: &mut Ui) {
-        ui.heading("Amortization Schedule");
-
-        // Slider to select how many payments to show
-        ui.add(Label::new("Number of payments to show:"));
-        ui.add(Slider::new(&mut self.num_amortization_entries, 1..=360).step_by(12.0));
-
-        // Generate the amortization schedule
-        let schedule = MortgageCalculator::generate_amortization_schedule(
-            self.inputs.loan_amount,
-            self.inputs.interest_rate,
-            self.inputs.loan_term_years,
-        );
-
-        // Show the schedule in a scrollable table
-        egui::ScrollArea::horizontal().show(ui, |ui| {
-            egui::Grid::new("amortization_grid")
-                .striped(true)
-                .spacing([10.0, 5.0])
-                .min_col_width(100.0)
+    fn results(&self, ui: &mut Ui, padding: i8, i: &MortgageInputs, expanded: &mut bool) {
+        let payment = MortgageCalculator::calculate_payment(i);
+        let amounts = [
+            payment.principal_interest,
+            payment.property_tax,
+            payment.home_insurance,
+            payment.pmi,
+            payment.hoa,
+        ];
+        let labels = [
+            "Principal & Interest",
+            "Property Tax",
+            "Home Insurance",
+            "PMI",
+            "HOA Fee",
+        ];
+        self.card(padding).inner_margin(0).show(ui, |ui| {
+            Frame::NONE
+                .fill(self.hero)
+                .corner_radius(CornerRadius {
+                    nw: 17,
+                    ne: 17,
+                    sw: 0,
+                    se: 0,
+                })
+                .inner_margin(Margin::symmetric(padding, 23))
                 .show(ui, |ui| {
-                    // Header row
-                    ui.strong("Payment #");
-                    ui.strong("Payment Amount");
-                    ui.strong("Principal");
-                    ui.strong("Interest");
-                    ui.strong("Remaining Balance");
-                    ui.end_row();
-
-                    // Data rows
-                    let entries_to_show = self.num_amortization_entries.min(schedule.len());
-
-                    for entry in schedule.iter().take(entries_to_show) {
-                        ui.label(entry.payment_number.to_string());
-                        ui.label(format!("${:.2}", entry.payment_amount));
-                        ui.label(format!("${:.2}", entry.principal_payment));
-                        ui.label(format!("${:.2}", entry.interest_payment));
-                        ui.label(format!("${:.2}", entry.remaining_balance));
-                        ui.end_row();
+                    if padding == 24 && ui.available_width() >= 430. {
+                        style::house(ui.painter(), ui.max_rect().right_top());
+                    }
+                    row(ui, 24., |ui| {
+                        ui.label(text("Total Monthly Payment", 16., 550., Color32::WHITE));
+                    });
+                    row(ui, 54., |ui| {
+                        ui.label(figure(
+                            usd(payment.total_monthly),
+                            44.,
+                            700.,
+                            Color32::WHITE,
+                        ));
+                    });
+                });
+            Frame::NONE
+                .inner_margin(Margin::symmetric(padding, 20))
+                .show(ui, |ui| {
+                    self.heading(ui, "Monthly Payment Breakdown");
+                    ui.add_space(14.);
+                    let (bar, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 10.), Sense::hover());
+                    let spans = segments(amounts);
+                    if spans.is_empty() {
+                        ui.painter().rect_filled(bar, 5, self.track);
+                    }
+                    for (idx, span) in spans {
+                        let left = if span.start == 0. { 5 } else { 0 };
+                        let right = if span.end == 1. { 5 } else { 0 };
+                        let rect = bar
+                            .with_min_x(bar.left() + span.start * bar.width())
+                            .with_max_x(bar.left() + span.end * bar.width());
+                        ui.painter().rect_filled(
+                            rect,
+                            CornerRadius {
+                                nw: left,
+                                sw: left,
+                                ne: right,
+                                se: right,
+                            },
+                            self.costs[idx],
+                        );
+                    }
+                    ui.add_space(10.);
+                    for (idx, label) in labels.iter().enumerate() {
+                        self.result_row(
+                            ui,
+                            label,
+                            usd(amounts[idx]),
+                            Some(self.costs[idx]),
+                            idx == 4,
+                        );
                     }
                 });
+        });
+        ui.add_space(20.);
+        self.card(padding).show(ui, |ui| {
+            self.heading(ui, "Loan Statistics");
+            ui.add_space(9.);
+            let ltv = MortgageCalculator::calculate_ltv(i.property_value, i.loan_amount);
+            let cost = MortgageCalculator::calculate_total_cost(
+                i.loan_amount,
+                payment.principal_interest,
+                i.loan_term_years,
+            );
+            self.result_row(ui, "Loan-to-Value (LTV)", format!("{ltv:.1}%"), None, false);
+            self.result_row(ui, "Total Loan Cost", usd(cost), None, false);
+            self.result_row(ui, "Total Interest", usd(cost - i.loan_amount), None, true);
+            ui.add_space(16.);
+            let label = if *expanded {
+                "Hide Amortization Schedule  ⌃"
+            } else {
+                "Show Amortization Schedule  ⌄"
+            };
+            let button = egui::Button::new(text(label, 16., 650., self.contrast))
+                .corner_radius(10)
+                .stroke(egui::Stroke::NONE);
+            let size = vec2(ui.available_width(), 44.);
+            let response = ui
+                .scope(|ui| {
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    widgets.inactive.bg_fill = self.accent;
+                    widgets.hovered.bg_fill = self.hover;
+                    widgets.active.bg_fill = self.hover;
+                    widgets.inactive.weak_bg_fill = self.accent;
+                    widgets.hovered.weak_bg_fill = self.hover;
+                    widgets.active.weak_bg_fill = self.hover;
+                    ui.add_sized(size, button)
+                })
+                .inner;
+            self.focus(ui, &response, 13);
+            if response.clicked() {
+                *expanded = !*expanded;
+            }
+        });
+    }
+
+    fn schedule(&self, ui: &mut Ui, i: &MortgageInputs, payments: &mut usize) {
+        row(ui, 46., |ui| {
+            ui.label(text("Amortization Schedule", 18., 650., self.ink));
+            ui.add_space(ui.available_width() - 288.);
+            ui.vertical(|ui| {
+                self.slider(ui, ("Number of payments", ""), payments, 1..=480, 1., |v| {
+                    v.to_string()
+                })
+            });
+        });
+        ui.add_space(16.);
+        self.table_row(
+            ui,
+            ["Payment #", "Payment", "Principal", "Interest", "Balance"],
+            None,
+        );
+        let entries = MortgageCalculator::generate_amortization_schedule(
+            i.loan_amount,
+            i.interest_rate,
+            i.loan_term_years,
+        );
+        let count = (*payments).min(entries.len());
+        let height = (count.min(8) * 40) as f32;
+        let viewport = Rect::from_min_size(
+            ui.next_widget_position(),
+            vec2(ui.available_width(), height),
+        );
+        let table = ui.interact(
+            viewport,
+            ui.scope_id().with("schedule"),
+            Sense::focusable_noninteractive(),
+        );
+        table.widget_info(|| WidgetInfo::labeled(egui::Role::Table, true, "Amortization Schedule"));
+        ScrollArea::vertical()
+            .id_salt("payments")
+            .min_scrolled_height(height)
+            .max_height(320.)
+            .show_rows(ui, 40., count, |ui, range| {
+                if table.has_focus() {
+                    let pages = ui.input(|input| {
+                        input.num_presses(egui::Key::PageUp) as f32
+                            - input.num_presses(egui::Key::PageDown) as f32
+                    });
+                    if pages != 0. {
+                        ui.scroll_with_delta(vec2(0., pages * height));
+                    }
+                }
+                for index in range {
+                    let e = &entries[index];
+                    self.table_row(
+                        ui,
+                        [
+                            e.payment_number.to_string(),
+                            usd(e.payment_amount),
+                            usd(e.principal_payment),
+                            usd(e.interest_payment),
+                            usd(e.remaining_balance),
+                        ],
+                        Some(index),
+                    );
+                }
+            });
+        self.focus(ui, &table, 3);
+    }
+
+    fn table_row(&self, ui: &mut Ui, values: [impl Into<String>; 5], index: Option<usize>) {
+        let rect = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 40.));
+        let fill = match index {
+            None => self.tint,
+            Some(_) if ui.rect_contains_pointer(rect) => self.tint,
+            Some(i) if i % 2 == 1 => self.canvas,
+            _ => self.panel,
+        };
+        ui.painter().rect_filled(rect, 0, fill);
+        ui.columns_const(|cols: &mut [Ui; 5]| {
+            for (n, (col, value)) in cols.iter_mut().zip(values).enumerate() {
+                row(col, 40., |ui| {
+                    let cell = if index.is_none() {
+                        text(value, 15., 650., self.ink)
+                    } else {
+                        figure(value, 15., 500., self.ink)
+                    };
+                    if n == 0 {
+                        ui.add_space(14.);
+                        ui.label(cell);
+                    } else {
+                        right(ui, |ui| {
+                            ui.add_space(14.);
+                            ui.label(cell);
+                        });
+                    }
+                });
+            }
         });
     }
 }
