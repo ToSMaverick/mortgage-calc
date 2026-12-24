@@ -780,9 +780,15 @@ import CoreGraphics
 import Darwin
 import Foundation
 
+private var gLaunching: Int32 = 0
+private var gPendingSig: Int32 = 0
 private var gTargetPID: pid_t = 0
 
 private func handleTerminationSignal(_ sig: Int32) {
+    if gLaunching != 0 {
+        gPendingSig = sig
+        return
+    }
     let pid = gTargetPID
     if pid > 0 {
         _ = Darwin.kill(pid, SIGTERM)
@@ -805,15 +811,24 @@ proc.standardOutput = FileHandle.nullDevice
 proc.standardError = FileHandle.nullDevice
 
 let t0 = DispatchTime.now().uptimeNanoseconds
+gLaunching = 1
 do {
     try proc.run()
 } catch {
+    gLaunching = 0
+    if gPendingSig != 0 {
+        handleTerminationSignal(gPendingSig)
+    }
     fputs("LAUNCH_ERROR\n", stderr)
     exit(2)
 }
 let targetPID = proc.processIdentifier
 gTargetPID = targetPID
 try? "\(targetPID)\n".write(toFile: pidFilePath, atomically: true, encoding: .utf8)
+gLaunching = 0
+if gPendingSig != 0 {
+    handleTerminationSignal(gPendingSig)
+}
 
 let deadline = t0 + 15_000_000_000
 while DispatchTime.now().uptimeNanoseconds < deadline {
