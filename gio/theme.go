@@ -2,7 +2,6 @@ package main
 
 import (
 	"image/color"
-	"math"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -98,24 +97,4 @@ func detectSystemDark() bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(string(out)), "Dark")
-}
-
-func relativeLuminance(c color.NRGBA) float64 {
-	linearize := func(v uint8) float64 {
-		s := float64(v) / 255.0
-		if s <= 0.04045 {
-			return s / 12.92
-		}
-		return math.Pow((s+0.055)/1.055, 2.4)
-	}
-	return 0.2126*linearize(c.R) + 0.7152*linearize(c.G) + 0.0722*linearize(c.B)
-}
-
-func contrastRatio(fg, bg color.NRGBA) float64 {
-	l1 := relativeLuminance(fg)
-	l2 := relativeLuminance(bg)
-	if l1 < l2 {
-		l1, l2 = l2, l1
-	}
-	return (l1 + 0.05) / (l2 + 0.05)
 }

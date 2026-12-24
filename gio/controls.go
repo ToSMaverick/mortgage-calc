@@ -123,18 +123,18 @@ func (s *rangeSlider) layout(gtx layout.Context, pal Palette) layout.Dimensions 
 	size := image.Pt(width, height)
 	area := image.Rectangle{Max: size}
 
-	// Register focus, drag, hover, and pointer cursor.
-	defer clip.Rect(area).Push(gtx.Ops).Pop()
+	// Register focus, drag, hover, and pointer cursor on the full slider hit
+	// area (offsetting drag coordinates to track start without clipping the
+	// outer half of the thumb at Min/Max), then pop the clip so the 3dp offset
+	// focus ring paints unclipped.
+	stack := clip.Rect(area).Push(gtx.Ops)
 	event.Op(gtx.Ops, s)
 	s.hover.Add(gtx.Ops)
 	pointer.CursorPointer.Add(gtx.Ops)
-
-	dragRect := image.Rect(thumbRadius, 0, thumbRadius+usable, height)
-	dragStack := clip.Rect(dragRect).Push(gtx.Ops)
 	trans := op.Offset(image.Pt(thumbRadius, 0)).Push(gtx.Ops)
 	s.drag.Add(gtx.Ops)
 	trans.Pop()
-	dragStack.Pop()
+	stack.Pop()
 
 	// Compute fraction.
 	var frac float64
@@ -197,13 +197,11 @@ func (s *rangeSlider) layout(gtx layout.Context, pal Palette) layout.Dimensions 
 type pillToggle struct {
 	value   bool
 	click   gesture.Click
-	hover   gesture.Hover
 	focused bool
 }
 
 func (t *pillToggle) update(gtx layout.Context) bool {
 	changed := false
-	t.hover.Update(gtx.Source)
 
 	for {
 		ev, ok := gtx.Event(
@@ -261,11 +259,12 @@ func (t *pillToggle) layout(gtx layout.Context, th *material.Theme, pal Palette,
 	totalH := max(lblDims.Size.Y, pillH)
 	size := image.Pt(totalW, totalH)
 
+	// Scope clip to input registration so the 3dp offset focus ring paints unclipped.
 	stack := clip.Rect{Max: size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, t)
 	t.click.Add(gtx.Ops)
-	t.hover.Add(gtx.Ops)
 	pointer.CursorPointer.Add(gtx.Ops)
+	stack.Pop()
 
 	// Draw label vertically centered.
 	lblY := (totalH - lblDims.Size.Y) / 2
@@ -298,19 +297,16 @@ func (t *pillToggle) layout(gtx layout.Context, th *material.Theme, pal Palette,
 	thumbRect := image.Rect(thumbX, pillRect.Min.Y+inset, thumbX+thumbD, pillRect.Min.Y+inset+thumbD)
 	paint.FillShape(gtx.Ops, pal.OnAccent, clip.Ellipse(thumbRect).Op(gtx.Ops))
 
-	stack.Pop()
 	return layout.Dimensions{Size: size}
 }
 
 type accentButton struct {
 	click   gesture.Click
-	hover   gesture.Hover
 	focused bool
 }
 
 func (b *accentButton) update(gtx layout.Context) bool {
 	clicked := false
-	b.hover.Update(gtx.Source)
 
 	for {
 		ev, ok := gtx.Event(
@@ -356,11 +352,12 @@ func (b *accentButton) layout(gtx layout.Context, th *material.Theme, pal Palett
 	size := image.Pt(width, height)
 	rect := image.Rectangle{Max: size}
 
+	// Scope clip to input registration so the 3dp offset focus ring paints unclipped.
 	stack := clip.Rect(rect).Push(gtx.Ops)
 	event.Op(gtx.Ops, b)
 	b.click.Add(gtx.Ops)
-	b.hover.Add(gtx.Ops)
 	pointer.CursorPointer.Add(gtx.Ops)
+	stack.Pop()
 
 	if b.focused {
 		drawFocusRing(gtx, rect, radius+gtx.Dp(3), pal.Accent)
@@ -397,7 +394,6 @@ func (b *accentButton) layout(gtx layout.Context, th *material.Theme, pal Palett
 	drawChevron(gtx, chevSize, pal.OnAccent, expanded)
 	chevTrans.Pop()
 
-	stack.Pop()
 	return layout.Dimensions{Size: size}
 }
 

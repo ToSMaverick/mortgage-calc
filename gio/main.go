@@ -198,92 +198,90 @@ func (ui *UI) layout(gtx layout.Context) bool {
 	shellW := min(winW, maxShellW)
 	outerX := (winW - shellW) / 2
 
-	return func() bool {
-		// Pinned 64dp header at top (native macOS title bar sits above it).
-		headerH := gtx.Dp(64)
-		paint.FillShape(gtx.Ops, ui.pal.Canvas, clip.Rect{Max: image.Pt(winW, headerH)}.Op())
+	// Pinned 64dp header at top (native macOS title bar sits above it).
+	headerH := gtx.Dp(64)
+	paint.FillShape(gtx.Ops, ui.pal.Canvas, clip.Rect{Max: image.Pt(winW, headerH)}.Op())
 
-		hTrans := op.Offset(image.Pt(outerX, 0)).Push(gtx.Ops)
-		shellHeaderGtx := gtx
-		shellHeaderGtx.Constraints = layout.Exact(image.Pt(shellW, headerH))
-		layout.Inset{Left: sidePad, Right: sidePad}.Layout(shellHeaderGtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min = image.Point{}
-					title := styledLabel(ui.theme, "Mortgage Calculator", unit.Sp(23), font.Bold, ui.pal.Ink)
-					title.LineHeight = unit.Sp(26)
-					return title.Layout(gtx)
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min = image.Point{}
-					return ui.darkToggle.layout(gtx, ui.theme, ui.pal, "Dark Mode")
-				}),
-			)
-		})
-		hTrans.Pop()
+	hTrans := op.Offset(image.Pt(outerX, 0)).Push(gtx.Ops)
+	shellHeaderGtx := gtx
+	shellHeaderGtx.Constraints = layout.Exact(image.Pt(shellW, headerH))
+	layout.Inset{Left: sidePad, Right: sidePad}.Layout(shellHeaderGtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				title := styledLabel(ui.theme, "Mortgage Calculator", unit.Sp(23), font.Bold, ui.pal.Ink)
+				title.LineHeight = unit.Sp(26)
+				return title.Layout(gtx)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return ui.darkToggle.layout(gtx, ui.theme, ui.pal, "Dark Mode")
+			}),
+		)
+	})
+	hTrans.Pop()
 
-		// Scrollable body below header.
-		bodyTrans := op.Offset(image.Pt(0, headerH)).Push(gtx.Ops)
-		bodyH := max(gtx.Constraints.Max.Y-headerH, 0)
-		bodyGtx := gtx
-		bodyGtx.Constraints = layout.Exact(image.Pt(winW, bodyH))
+	// Scrollable body below header.
+	bodyTrans := op.Offset(image.Pt(0, headerH)).Push(gtx.Ops)
+	bodyH := max(gtx.Constraints.Max.Y-headerH, 0)
+	bodyGtx := gtx
+	bodyGtx.Constraints = layout.Exact(image.Pt(winW, bodyH))
 
-		ui.mainList.Layout(bodyGtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-			return layout.Inset{
-				Left:   unit.Dp(float32(outerX) / gtx.Metric.PxPerDp),
-				Right:  unit.Dp(float32(outerX) / gtx.Metric.PxPerDp),
-				Bottom: unit.Dp(24),
-			}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: sidePad, Right: sidePad}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					colGap := gtx.Dp(20)
-					availW := gtx.Constraints.Max.X
-					colW := max((availW-colGap)/2, 100)
+	ui.mainList.Layout(bodyGtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		return layout.Inset{
+			Left:   unit.Dp(float32(outerX) / gtx.Metric.PxPerDp),
+			Right:  unit.Dp(float32(outerX) / gtx.Metric.PxPerDp),
+			Bottom: unit.Dp(24),
+		}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: sidePad, Right: sidePad}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				colGap := gtx.Dp(20)
+				availW := gtx.Constraints.Max.X
+				colW := max((availW-colGap)/2, 100)
 
-					inputs := MortgageInputs{
-						PropertyValue:       ui.propertyValue,
-						DownPayment:         ui.downPayment,
-						LoanAmount:          ui.propertyValue - ui.downPayment,
-						InterestRate:        ui.interestRate,
-						LoanTermYears:       ui.loanTermYears,
-						PropertyTaxAnnual:   ui.propertyTax,
-						HomeInsuranceAnnual: ui.homeInsurance,
-						PmiRate:             ui.pmiRate,
-						HoaMonthly:          ui.hoaMonthly,
-					}
-					payment := ui.calculator.CalculatePayment(inputs)
-					ltv := ui.calculator.CalculateLtv(inputs.PropertyValue, inputs.LoanAmount)
-					totalCost := ui.calculator.CalculateTotalCost(payment.PrincipalInterest, inputs.LoanTermYears)
-					totalInterest := totalCost - inputs.LoanAmount
+				inputs := MortgageInputs{
+					PropertyValue:       ui.propertyValue,
+					DownPayment:         ui.downPayment,
+					LoanAmount:          ui.propertyValue - ui.downPayment,
+					InterestRate:        ui.interestRate,
+					LoanTermYears:       ui.loanTermYears,
+					PropertyTaxAnnual:   ui.propertyTax,
+					HomeInsuranceAnnual: ui.homeInsurance,
+					PmiRate:             ui.pmiRate,
+					HoaMonthly:          ui.hoaMonthly,
+				}
+				payment := ui.calculator.CalculatePayment(inputs)
+				ltv := ui.calculator.CalculateLtv(inputs.PropertyValue, inputs.LoanAmount)
+				totalCost := ui.calculator.CalculateTotalCost(payment.PrincipalInterest, inputs.LoanTermYears)
+				totalInterest := totalCost - inputs.LoanAmount
 
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							c, dims := ui.layoutColumns(gtx, colW, colGap, panelPadX, compact, inputs, payment, ltv, totalCost, totalInterest)
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						c, dims := ui.layoutColumns(gtx, colW, colGap, panelPadX, compact, inputs, payment, ltv, totalCost, totalInterest)
+						if c {
+							changed = true
+						}
+						return dims
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !ui.showAmortization {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Top: unit.Dp(20)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							c, dims := ui.layoutAmortization(gtx, panelPadX)
 							if c {
 								changed = true
 							}
 							return dims
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if !ui.showAmortization {
-								return layout.Dimensions{}
-							}
-							return layout.Inset{Top: unit.Dp(20)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								c, dims := ui.layoutAmortization(gtx, panelPadX)
-								if c {
-									changed = true
-								}
-								return dims
-							})
-						}),
-					)
-				})
+						})
+					}),
+				)
 			})
 		})
-		bodyTrans.Pop()
-		return changed
-	}()
+	})
+	bodyTrans.Pop()
+	return changed
 }
 
 // layoutColumns lays out the left inputs card and right stacked payment +
