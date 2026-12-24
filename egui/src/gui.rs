@@ -118,12 +118,11 @@ impl Palette {
 
     fn header(&self, ui: &mut Ui, dark: bool) {
         row(ui, 72., |ui| {
-            let start = ui.next_widget_position();
             if cfg!(target_os = "macos") {
                 ui.add_space(78.);
             }
             ui.label(text("Mortgage Calculator", 23., 700., self.ink));
-            let mut controls_left = start.x;
+            let mut controls_left = ui.max_rect().left();
             right(ui, |ui| {
                 let (rect, response) = ui.allocate_exact_size(vec2(42., 24.), Sense::click());
                 response.widget_info(|| {
@@ -139,7 +138,9 @@ impl Palette {
                 self.focus(ui, &response, 15);
                 ui.add_space(12.);
                 let label = ui.add(
-                    egui::Label::new(text("Dark Mode", 15., 500., self.ink)).sense(Sense::click()),
+                    egui::Label::new(text("Dark Mode", 15., 500., self.ink))
+                        .selectable(false)
+                        .sense(Sense::CLICK),
                 );
                 if response.clicked() || label.clicked() {
                     ui.ctx()
@@ -148,8 +149,8 @@ impl Palette {
                 controls_left = label.rect.left();
             });
             if cfg!(target_os = "macos") {
-                let drag_rect = Rect::from_min_max(start, pos2(controls_left, start.y + 72.));
-                let drag = ui.interact(drag_rect, ui.scope_id().with("header-drag"), Sense::drag());
+                let drag_rect = ui.max_rect().with_max_x(controls_left);
+                let drag = ui.interact(drag_rect, ui.scope_id().with("header-drag"), Sense::DRAG);
                 if drag.drag_started_by(egui::PointerButton::Primary) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
