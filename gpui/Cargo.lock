@@ -3479,6 +3479,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "gpui",
+ "gpui-base",
  "gpui-component",
  "gpui_platform",
 ]
