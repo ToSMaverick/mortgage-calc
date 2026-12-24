@@ -9,6 +9,8 @@ use egui::{
 use format::{segments, usd};
 use style::{Palette, figure, text};
 
+const TABLE_ROW_HEIGHT: f32 = 40.;
+
 pub struct MortgageCalculatorApp {
     inputs: MortgageInputs,
     expanded: bool,
@@ -205,7 +207,9 @@ impl Palette {
             .add(shadow.as_shape(Rect::from_center_size(center, vec2(17., 17.)), 9));
         ui.painter().circle_filled(center, 8.5, ring);
         ui.painter().circle_filled(center, 4.5, self.panel);
-        self.focus(ui, &response, 8);
+        if response.has_focus() {
+            ui.painter().circle_stroke(center, 13., (3., self.accent));
+        }
     }
 
     fn inputs(&self, ui: &mut Ui, i: &mut MortgageInputs) {
@@ -492,7 +496,8 @@ impl Palette {
             i.loan_term_years,
         );
         let count = (*payments).min(entries.len());
-        let height = (count.min(8) * 40) as f32;
+        // The fixed header and eight body rows share the 360-point viewport.
+        let height = count.min(8) as f32 * TABLE_ROW_HEIGHT;
         let viewport = Rect::from_min_size(
             ui.next_widget_position(),
             vec2(ui.available_width(), height),
@@ -506,8 +511,8 @@ impl Palette {
         ScrollArea::vertical()
             .id_salt("payments")
             .min_scrolled_height(height)
-            .max_height(320.)
-            .show_rows(ui, 40., count, |ui, range| {
+            .max_height(height)
+            .show_rows(ui, TABLE_ROW_HEIGHT, count, |ui, range| {
                 if table.has_focus() {
                     let pages = ui.input(|input| {
                         input.num_presses(egui::Key::PageUp) as f32
@@ -536,7 +541,10 @@ impl Palette {
     }
 
     fn table_row(&self, ui: &mut Ui, values: [impl Into<String>; 5], index: Option<usize>) {
-        let rect = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 40.));
+        let rect = Rect::from_min_size(
+            ui.next_widget_position(),
+            vec2(ui.available_width(), TABLE_ROW_HEIGHT),
+        );
         let fill = match index {
             None => self.tint,
             Some(_) if ui.rect_contains_pointer(rect) => self.tint,
@@ -546,7 +554,7 @@ impl Palette {
         ui.painter().rect_filled(rect, 0, fill);
         ui.columns_const(|cols: &mut [Ui; 5]| {
             for (n, (col, value)) in cols.iter_mut().zip(values).enumerate() {
-                row(col, 40., |ui| {
+                row(col, TABLE_ROW_HEIGHT, |ui| {
                     let cell = if index.is_none() {
                         text(value, 15., 650., self.ink)
                     } else {
