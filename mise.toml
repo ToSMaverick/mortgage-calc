@@ -8,7 +8,7 @@ pnpm = "12.30.1"
 [tasks.test]
 run = '''
 set -eu
-for app in egui iced dioxus slint; do
+for app in egui iced dioxus slint gpui; do
   (cd "$app" && cargo test --locked)
 done
 for app in bubbletea gio wails; do
@@ -29,7 +29,7 @@ depends = ["check:rust", "check:go", "check:wails-frontend"]
 [tasks."check:rust"]
 run = '''
 set -eu
-for app in egui iced dioxus slint; do
+for app in egui iced dioxus slint gpui; do
   (
     cd "$app"
     cargo fmt --check
