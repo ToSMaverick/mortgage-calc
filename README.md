@@ -14,8 +14,8 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 | **[Slint 1.19.1](./slint)** | Rust | Declarative DSL | GPU/Software | Ported |
 | **[AvaloniaUI](./avalonia)**| C# / .NET | MVVM (XAML-based) | Skia/Direct2D | Ported |
 | **[Wails v3](./wails)** | Go | Reactive (Svelte 5) | WebView | Ported |
-| **[Gio](./gio)** | Go | Immediate Mode | GPU (Native) | Ported |
-| **[Bubble Tea](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Ported |
+| **[Gio 0.10](./gio)** | Go | Immediate Mode | GPU (Native) | Ported |
+| **[Bubble Tea v2](./bubbletea)** | Go | TUI (Terminal) | Terminal (ANSI) | Ported |
 
 ## Features
 

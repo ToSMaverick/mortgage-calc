@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/table"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/table"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var (
@@ -25,8 +25,6 @@ var (
 			MarginBottom(1)
 
 	focusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#0984E3"))
-	cursorStyle  = focusedStyle
-	noStyle      = lipgloss.NewStyle()
 
 	docStyle = lipgloss.NewStyle().Margin(1, 2)
 
@@ -58,7 +56,13 @@ func initialModel() model {
 	var t textinput.Model
 	for i := range m.inputs {
 		t = textinput.New()
-		t.Cursor.Style = cursorStyle
+		styles := t.Styles()
+		styles.Focused.Prompt = focusedStyle
+		styles.Focused.Text = focusedStyle
+		styles.Blurred.Prompt = lipgloss.NewStyle()
+		styles.Blurred.Text = lipgloss.NewStyle()
+		styles.Cursor.Color = focusedStyle.GetForeground()
+		t.SetStyles(styles)
 		t.CharLimit = 20
 
 		switch i {
@@ -66,8 +70,6 @@ func initialModel() model {
 			t.Placeholder = "Property Value"
 			t.SetValue("300000")
 			t.Focus()
-			t.PromptStyle = focusedStyle
-			t.TextStyle = focusedStyle
 		case 1:
 			t.Placeholder = "Down Payment"
 			t.SetValue("60000")
@@ -189,7 +191,7 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
 			return m, tea.Quit
@@ -224,13 +226,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			for i := 0; i <= len(m.inputs)-1; i++ {
 				if i == m.focusIndex {
 					cmds[i] = m.inputs[i].Focus()
-					m.inputs[i].PromptStyle = focusedStyle
-					m.inputs[i].TextStyle = focusedStyle
 					continue
 				}
 				m.inputs[i].Blur()
-				m.inputs[i].PromptStyle = noStyle
-				m.inputs[i].TextStyle = noStyle
 			}
 
 			return m, tea.Batch(cmds...)
@@ -345,7 +343,7 @@ func (m *model) handleIncrement(key string) {
 	}
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
 	var b strings.Builder
 
 	b.WriteString(logoStyle.Render("MORTGAGE CALCULATOR TUI"))
@@ -407,11 +405,13 @@ func (m model) View() string {
 
 	b.WriteString(helpStyle.Render("\ntab: next • shift+tab: prev • ←/→: adjust value • a: toggle amortization • q: quit"))
 
-	return docStyle.Render(b.String())
+	view := tea.NewView(docStyle.Render(b.String()))
+	view.AltScreen = true
+	return view
 }
 
 func main() {
-	p := tea.NewProgram(initialModel(), tea.WithAltScreen())
+	p := tea.NewProgram(initialModel())
 	if _, err := p.Run(); err != nil {
 		log.Fatal(err)
 	}
