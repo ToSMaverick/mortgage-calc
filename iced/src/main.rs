@@ -6,7 +6,6 @@ mod models;
 use clap::Parser;
 use cli::Cli;
 use gui::MortgageCalculatorApp;
-use iced::{Sandbox, Settings};
 
 fn main() -> iced::Result {
     // Parse command line arguments
@@ -18,5 +17,12 @@ fn main() -> iced::Result {
     }
 
     // Otherwise, launch the GUI
-    MortgageCalculatorApp::run(Settings::default())
+    iced::application(
+        MortgageCalculatorApp::new,
+        MortgageCalculatorApp::update,
+        MortgageCalculatorApp::view,
+    )
+    .title("Mortgage Calculator")
+    .theme(MortgageCalculatorApp::theme)
+    .run()
 }

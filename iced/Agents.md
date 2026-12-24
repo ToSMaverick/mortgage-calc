@@ -1,55 +1,32 @@
-# Mortgage Calculator (Rust + Iced)
+# Mortgage Calculator with Iced
 
-## Project Overview
-This project is a mortgage calculator application built with Rust. It provides both a Graphical User Interface (GUI) and a Command Line Interface (CLI).
+This standalone Rust 2024 application uses Iced 0.14. Run commands from
+`iced/`. The CLI and desktop UI use the same calculator within this crate.
 
-**Note:** This project is currently being ported from `egui` to **`iced`**.
+## Application flow
 
-## Tech Stack
-- **Language:** Rust (2021 Edition)
-- **GUI Framework:** `iced`
-- **CLI Parsing:** `clap`
-- **Serialization:** `serde`
+1. `src/main.rs` parses arguments with Clap. When `src/cli.rs` handles a
+   command, the process exits before opening a window. Otherwise,
+   `iced::application` connects `MortgageCalculatorApp::new`, `update` and
+   `view`, sets the window title and registers the `theme` callback.
+2. In `src/gui.rs`, `new` calculates the initial payment from the default
+   inputs, detects the system theme and starts with the schedule hidden.
+3. Sliders, the theme toggle and the schedule button emit `Message` values.
+   The synchronous `update` method applies each change, caps Down Payment at
+   Property Value, updates Loan Amount and recalculates the payment.
+4. `view` borrows the state to build the input and results columns. When the
+   Amortization Schedule is visible, it generates the schedule and displays
+   the selected number of payments in a scrollable table.
 
-## Code Structure
-- **`src/main.rs`**: The application entry point. Checks command-line arguments to decide whether to launch the GUI or run in CLI mode.
-- **`src/gui.rs`**: Contains the `MortgageCalculatorApp` struct and implements the `iced::Sandbox` trait. Handles UI layout (Input, Results, Amortization) and update logic.
-- **`src/calculator.rs`**: Core business logic for mortgage calculations.
-- **`src/models.rs`**: Data models (`MortgageInputs`, `MortgagePayment`).
-- **`src/cli.rs`**: Command-line interface logic.
+Keep the data types in `src/models.rs` and calculation logic and unit tests
+in `src/calculator.rs`. Both interfaces use these modules directly.
 
-## Key Features
-- **Input:** Property value, down payment, interest rate, loan term, and additional costs.
-- **Real-time Updates:** Recalculates payments immediately upon input changes.
-- **Breakdown:** Shows principal & interest, taxes, insurance, etc.
-- **Amortization:** Generates a monthly payment schedule.
+## Development
 
-## Porting Plan (egui -> iced)
-
-1.  **Dependencies**:
-    -   Remove: `egui`, `eframe`, `rfd`.
-    -   Add: `iced` (latest features).
-
-2.  **Entry Point (`src/main.rs`)**:
-    -   Initialize the `iced` application instead of `eframe`.
-
-3.  **GUI Implementation (`src/gui.rs`)**:
-    -   Implement `iced::Sandbox` for `MortgageCalculatorApp`.
-    -   **State**: Keep `MortgageInputs`, `MortgagePayment`, etc.
-    -   **Messages**: Define a `Message` enum for all user interactions (e.g., `PropertyValueChanged(f64)`, `DownPaymentChanged(f64)`).
-    -   **Update**: Handle `Message`s to update state and recalculate results.
-    -   **View**: Recreate the UI using `iced` widgets (`Column`, `Row`, `Slider`, `Text`, `Scrollable`).
-        -   *Grid Layout*: Use nested `Row`s and `Column`s to emulate the grid layout.
-        -   *Amortization Table*: Use a `Scrollable` column of rows.
-
-## Development Guide
-
-### Running the App
-```bash
-cargo run
-```
-
-### Building
-```bash
-cargo build --release
+```sh
+cargo run --locked
+cargo run --locked -- --cli calculate --property-value 300000 --down-payment 60000 --interest-rate 5.5
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```

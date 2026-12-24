@@ -11,11 +11,6 @@ impl MortgageCalculator {
             inputs.loan_term_years,
         );
 
-        // ruleid: unsafe-usage
-        // https://github.com/semgrep/semgrep-rules/blob/develop/rust/lang/security/unsafe-usage.yml
-        let pid = unsafe { libc::getpid() as u32 };
-        println!("Hello-Rust pid: {}", pid);
-
         let property_tax = inputs.property_tax_annual / 12.0;
         let home_insurance = inputs.home_insurance_annual / 12.0;
 
