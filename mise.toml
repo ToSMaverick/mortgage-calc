@@ -69,9 +69,14 @@ node <<'NODE'
 const { readFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 
-function pin(read) {
+const exactVersion = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/
+
+function pin(read, prefix = '') {
   try {
-    return read() ?? '<missing>'
+    const raw = read()
+    if (raw === undefined) return '<missing>'
+    const version = typeof raw === 'string' && raw.startsWith(prefix) ? raw.slice(prefix.length) : ''
+    return exactVersion.test(version) ? version : `<invalid: ${JSON.stringify(raw)}>`
   } catch {
     return '<missing or unparseable>'
   }
@@ -85,20 +90,19 @@ const go = pin(() => {
     if (!inRequire && fields.shift() !== 'require') continue
     const [name, ...version] = fields
     if (name === '(' || name === ')') inRequire = name === '('
-    if (name === 'github.com/wailsapp/wails/v3') return version.join(' ') || '<missing>'
+    if (name === 'github.com/wailsapp/wails/v3') return version.join(' ') || undefined
   }
-})
+}, 'v')
 const cli = pin(() => execFileSync('mise', [
   'config', 'get', '-f', 'wails/mise.toml', 'tools."go:github.com/wailsapp/wails/v3/cmd/wails3"'
 ], { encoding: 'utf8', stdio: 'pipe' }).replace(/\r?\n$/, ''))
 const runtime = pin(() => require('./wails/frontend/package.json').dependencies?.['@wailsio/runtime'])
 
-const exactVersion = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/
-if (!exactVersion.test(cli) || go !== 'v' + cli || runtime !== cli) {
+if (!exactVersion.test(go) || go !== cli || go !== runtime) {
   console.error('Wails versions must match exactly (vX.Y.Z in Go, X.Y.Z in mise and npm).')
   console.error(`  wails/go.mod (Wails v3): ${go}`)
   console.error(`  wails/mise.toml (wails3): ${cli}`)
-  console.error(`  wails/frontend/package.json (@wailsio/runtime): ${JSON.stringify(runtime)}`)
+  console.error(`  wails/frontend/package.json (@wailsio/runtime): ${runtime}`)
   process.exit(1)
 }
 NODE
