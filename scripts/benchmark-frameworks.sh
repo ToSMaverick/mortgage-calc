@@ -96,6 +96,21 @@ is_rust_app() {
   return 1
 }
 
+is_webview_app() {
+  local app="$1"
+  [ "$app" = "wails" ] || [ "$app" = "dioxus" ]
+}
+
+go_build_flags_for_app() {
+  local app="$1"
+  GO_BUILD_FLAGS=(-mod=readonly)
+  if [ "$app" = "wails" ]; then
+    # Match wails/build/darwin/Taskfile.yml production build flags.
+    GO_BUILD_FLAGS+=(-tags production -trimpath -buildvcs=false)
+  fi
+  GO_BUILD_FLAGS+=("-ldflags=-s -w")
+}
+
 terminate_pid() {
   local pid="$1"
   [ -z "$pid" ] && return 0
@@ -111,6 +126,7 @@ terminate_pid() {
 }
 
 cleanup() {
+  local rc=$?
   set +e
   if [ -n "$ACTIVE_PID" ]; then
     terminate_pid "$ACTIVE_PID"
@@ -118,10 +134,14 @@ cleanup() {
   fi
   if [ -n "$TMP_ROOT" ] && [ -d "$TMP_ROOT" ]; then
     rm -rf "$TMP_ROOT"
+    TMP_ROOT=""
   fi
+  return "$rc"
 }
 
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 ensure_tmp_root() {
   if [ -z "$TMP_ROOT" ]; then
@@ -136,12 +156,25 @@ ensure_wails_frontend_dist() {
   fi
 }
 
-elapsed_ms() {
-  python3 -c 'import sys; print(f"{(float(sys.argv[2]) - float(sys.argv[1])) * 1000:.1f}")' "$1" "$2"
-}
-
-now_s() {
-  python3 -c 'import time; print(f"{time.clock_gettime(time.CLOCK_MONOTONIC):.6f}")'
+time_cmd() {
+  local cwd="$1"
+  shift
+  python3 - "$cwd" "$@" <<'PY'
+import subprocess, sys, time
+cwd = sys.argv[1]
+cmd = sys.argv[2:]
+t0 = time.clock_gettime(time.CLOCK_MONOTONIC)
+proc = subprocess.run(
+    cmd,
+    cwd=cwd,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+t1 = time.clock_gettime(time.CLOCK_MONOTONIC)
+if proc.returncode != 0:
+    sys.exit(proc.returncode)
+print(f"{t1 - t0:.2f}")
+PY
 }
 
 run_env_section() {
@@ -199,7 +232,7 @@ except Exception:
 run_loc_section() {
   echo "## Source LOC"
   echo ""
-  echo "Physical lines (\`wc -l\` semantics) across source files only; excludes \`node_modules\`, \`dist\`, \`target\`, \`bin\`, \`obj\`, lockfiles, generated Wails bindings/build artifacts, and CI/Helm files. Inline Rust \`#[cfg(test)]\` modules are separated into the Tests column."
+  echo "Physical lines (\`wc -l\` semantics) across source files only; excludes \`node_modules\`, \`dist\`, \`target\`, \`bin\`, \`obj\`, lockfiles, generated Wails bindings/build artifacts, and CI/Helm files. Inline Rust \`#[cfg(test)]\` modules and standalone \`#[test]\` functions are separated into the Tests column."
   echo ""
   python3 - "$ROOT_DIR" "$FILTER_APP" <<'PY'
 import re, sys
@@ -218,12 +251,12 @@ def count_lines(p: Path) -> int:
         return 0
     return data.count("\n") + (0 if data.endswith("\n") else 1)
 
-def split_rust_cfg_test(p: Path):
-    """Split a Rust file into (non_test_lines, test_lines) at a top-level #[cfg(test)] module."""
+def split_rust_tests(p: Path):
+    """Split a Rust file into (non_test_lines, test_lines) at the first top-level #[cfg(test)] or #[test]."""
     text = p.read_text(encoding="utf-8")
     lines = text.splitlines()
     for i, line in enumerate(lines):
-        if re.match(r"^\s*#\[cfg\(test\)\]\s*$", line):
+        if re.match(r"^\s*#\[(?:cfg\(test\)|test)\]\s*$", line):
             return i, len(lines) - i
     return len(lines), 0
 
@@ -238,7 +271,7 @@ def classify_and_count(app: str):
                 continue
             rel = p.relative_to(app_dir).as_posix()
             if p.suffix == ".rs":
-                main_l, test_l = split_rust_cfg_test(p)
+                main_l, test_l = split_rust_tests(p)
                 tests += test_l
                 if rel in ("src/calculator.rs", "src/models.rs"):
                     domain += main_l
@@ -479,32 +512,27 @@ run_build_section() {
   ensure_tmp_root
   echo "## Build Times & Release Binary Sizes"
   echo ""
-  echo "All builds execute inside isolated temporary directories (\`$TMP_ROOT\`) so the repository working tree is never mutated. Rust uses a fresh \`CARGO_TARGET_DIR\` per app (cold = full crate graph, incremental = comment appended to one UI file in the temp copy). Go uses a fresh \`GOCACHE\` per app (cold = full cache miss, incremental = comment appended to one UI file in the temp copy; warm \`GOPATH/pkg/mod\` module cache). Release flags: \`cargo build --locked --release\` (Rust), \`go build -mod=readonly -ldflags=\"-s -w\"\` (Go)."
+  echo "All builds execute inside isolated temporary directories (\`$TMP_ROOT\`) so the repository working tree is never mutated. Each build command is timed inside a single Python process using \`CLOCK_MONOTONIC\`. Rust uses a fresh \`CARGO_TARGET_DIR\` per app (cold = full crate graph, incremental = comment appended to one UI file in the temp copy). Go uses a fresh \`GOCACHE\` per app (cold = full cache miss, incremental = comment appended to one UI/entry file in the temp copy; warm \`GOPATH/pkg/mod\` module cache). Release flags: \`cargo build --locked --release\` (Rust), \`go build -mod=readonly -ldflags=\"-s -w\"\` (Go; plus \`-tags production -trimpath -buildvcs=false\` for \`wails\` matching \`wails/build/darwin/Taskfile.yml\`)."
   echo ""
-  echo "| Framework | Cold Release (s) | Incremental UI (s) | Binary Size (MiB) | Binary Size (Bytes) | Notes |"
+  echo "| Framework | Cold Release (s) | Incremental (s) | Binary Size (MiB) | Binary Size (Bytes) | Notes |"
   echo "| :--- | ---: | ---: | ---: | ---: | :--- |"
 
   local builds_dir="$TMP_ROOT/builds"
+  local wails_fe_build_s=""
   mkdir -p "$builds_dir"
 
   for app in "${BUILD_APPS[@]}"; do
     should_run_app "$app" || continue
     local app_copy="$builds_dir/$app-src"
-    local t0 t1 cold_s inc_s bin_path bytes mib note=""
+    local cold_s inc_s bin_path bytes mib note=""
 
     if is_rust_app "$app"; then
       local target_dir="$builds_dir/$app-target"
       copy_app_for_build "$app" "$app_copy"
-      t0="$(now_s)"
-      (cd "$app_copy" && CARGO_TARGET_DIR="$target_dir" cargo build --locked --release >/dev/null 2>&1)
-      t1="$(now_s)"
-      cold_s="$(python3 -c 'import sys; print(f"{float(sys.argv[2])-float(sys.argv[1]):.2f}")' "$t0" "$t1")"
+      cold_s="$(time_cmd "$app_copy" env "CARGO_TARGET_DIR=$target_dir" cargo build --locked --release)"
 
       touch_ui_file "$app" "$app_copy"
-      t0="$(now_s)"
-      (cd "$app_copy" && CARGO_TARGET_DIR="$target_dir" cargo build --locked --release >/dev/null 2>&1)
-      t1="$(now_s)"
-      inc_s="$(python3 -c 'import sys; print(f"{float(sys.argv[2])-float(sys.argv[1]):.2f}")' "$t0" "$t1")"
+      inc_s="$(time_cmd "$app_copy" env "CARGO_TARGET_DIR=$target_dir" cargo build --locked --release)"
 
       bin_path="$(find_rust_binary "$app" "$target_dir")"
       bytes="$(stat -f%z "$bin_path")"
@@ -524,28 +552,28 @@ run_build_section() {
       bin_path="$bin_dir/$app"
       copy_app_for_build "$app" "$app_copy"
 
-      local -a env_cmd=(GOCACHE="$go_cache")
+      local -a env_cmd=(env "GOCACHE=$go_cache")
       if [ "$app" = "gogpu" ] || [ "$app" = "bubbletea" ]; then
         env_cmd+=(CGO_ENABLED=0)
       fi
+      local -a GO_BUILD_FLAGS=()
+      go_build_flags_for_app "$app"
 
-      t0="$(now_s)"
-      (cd "$app_copy" && env "${env_cmd[@]}" go build -mod=readonly -ldflags="-s -w" -o "$bin_path" . >/dev/null 2>&1)
-      t1="$(now_s)"
-      cold_s="$(python3 -c 'import sys; print(f"{float(sys.argv[2])-float(sys.argv[1]):.2f}")' "$t0" "$t1")"
+      cold_s="$(time_cmd "$app_copy" "${env_cmd[@]}" go build "${GO_BUILD_FLAGS[@]}" -o "$bin_path" .)"
 
       touch_ui_file "$app" "$app_copy"
-      t0="$(now_s)"
-      (cd "$app_copy" && env "${env_cmd[@]}" go build -mod=readonly -ldflags="-s -w" -o "$bin_path" . >/dev/null 2>&1)
-      t1="$(now_s)"
-      inc_s="$(python3 -c 'import sys; print(f"{float(sys.argv[2])-float(sys.argv[1]):.2f}")' "$t0" "$t1")"
+      inc_s="$(time_cmd "$app_copy" "${env_cmd[@]}" go build "${GO_BUILD_FLAGS[@]}" -o "$bin_path" .)"
+
+      if [ "$app" = "wails" ]; then
+        wails_fe_build_s="$(time_cmd "$ROOT_DIR/wails/frontend" pnpm exec vite build --mode production --emptyOutDir --outDir "$app_copy/frontend/dist")"
+      fi
 
       bytes="$(stat -f%z "$bin_path")"
       mib="$(python3 -c 'import sys; print(f"{int(sys.argv[1])/(1024*1024):.2f}")' "$bytes")"
       if [ "$app" = "wails" ]; then
         local dist_kb
         dist_kb="$(du -sk "$ROOT_DIR/wails/frontend/dist" | awk '{print $1}')"
-        note="Embeds Svelte \`dist/\` (~${dist_kb} KiB); uses system \`WKWebView\`"
+        note="\`-tags production\`; backend-only \`main.go\` inc; embeds \`dist/\` (~${dist_kb} KiB); system \`WKWebView\`"
       elif [ "$app" = "gogpu" ]; then
         note="Pure Go (\`CGO_ENABLED=0\`)"
       elif [ "$app" = "bubbletea" ]; then
@@ -562,57 +590,60 @@ run_build_section() {
     echo "| \`avalonia\` | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |"
   fi
   echo ""
+  if [ -n "$wails_fe_build_s" ]; then
+    echo "Wails production frontend rebuild (\`vite build --mode production --outDir <tmp>\`, excluding Go relink): **${wails_fe_build_s} s**. Interactive UI iteration uses \`wails3 dev\` (Vite HMR)."
+    echo ""
+  fi
 }
 
 measure_app_runtime() {
   local app="$1"
   local bin_path="$2"
-
-  # Snapshot pre-existing WebKit XPC helper PIDs (macOS hosts them under launchd, PPID=1).
+  local probe_bin="$TMP_ROOT/cgwin_probe"
   local before_wk="$TMP_ROOT/wk_before_${app}.txt"
   local after_wk="$TMP_ROOT/wk_after_${app}.txt"
-  ps -axo pid=,comm= | awk '/com\.apple\.WebKit\./ {print $1}' | sort -u > "$before_wk"
 
-  local ttfw_ms
-  local app_pid
-  local probe_bin="$TMP_ROOT/cgwin_probe"
-
-  local launch_start launch_end
-  launch_start="$(now_s)"
-  "$bin_path" >/dev/null 2>&1 &
-  app_pid=$!
-  ACTIVE_PID="$app_pid"
-
-  if "$probe_bin" "$app_pid" >/dev/null 2>&1; then
-    launch_end="$(now_s)"
-    ttfw_ms="$(elapsed_ms "$launch_start" "$launch_end")"
-  else
-    ttfw_ms="TIMEOUT"
+  if is_webview_app "$app"; then
+    # Snapshot pre-existing WebKit XPC helper PIDs (macOS hosts them under launchd, PPID=1).
+    ps -axo pid=,comm= | awk '/com\.apple\.WebKit\./ {print $1}' | sort -u > "$before_wk"
   fi
+
+  local probe_out=""
+  local app_pid=""
+  local ttfw_ms="TIMEOUT"
+  if probe_out="$("$probe_bin" "$bin_path" 2>/dev/null)"; then
+    read -r app_pid ttfw_ms <<< "$probe_out"
+  else
+    read -r app_pid ttfw_ms <<< "$probe_out"
+    [ -z "$ttfw_ms" ] && ttfw_ms="TIMEOUT"
+  fi
+  ACTIVE_PID="$app_pid"
 
   # Allow initial frame/font/WebView settle before measuring steady-state RSS and idle CPU.
   sleep 3.0
 
-  if ! kill -0 "$app_pid" 2>/dev/null; then
+  if [ -z "$app_pid" ] || ! kill -0 "$app_pid" 2>/dev/null; then
     ACTIVE_PID=""
     echo "| \`$app\` | $ttfw_ms | EXITED | EXITED | EXITED | EXITED | Process exited before steady state |"
     return 0
   fi
 
-  ps -axo pid=,comm= | awk '/com\.apple\.WebKit\./ {print $1}' | sort -u > "$after_wk"
-  local new_wk_pids=()
-  while IFS= read -r wpid; do
-    [ -n "$wpid" ] && new_wk_pids+=("$wpid")
-  done < <(comm -13 "$before_wk" "$after_wk")
-
-  # Only keep WebKit helper PIDs that are actually alive right now.
   local live_wk_pids=()
-  if [ "${#new_wk_pids[@]}" -gt 0 ]; then
-    for wpid in "${new_wk_pids[@]}"; do
-      if kill -0 "$wpid" 2>/dev/null; then
-        live_wk_pids+=("$wpid")
-      fi
-    done
+  if is_webview_app "$app"; then
+    ps -axo pid=,comm= | awk '/com\.apple\.WebKit\./ {print $1}' | sort -u > "$after_wk"
+    local new_wk_pids=()
+    while IFS= read -r wpid; do
+      [ -n "$wpid" ] && new_wk_pids+=("$wpid")
+    done < <(comm -13 "$before_wk" "$after_wk")
+
+    # Only keep WebKit helper PIDs that are actually alive right now.
+    if [ "${#new_wk_pids[@]}" -gt 0 ]; then
+      for wpid in "${new_wk_pids[@]}"; do
+        if kill -0 "$wpid" 2>/dev/null; then
+          live_wk_pids+=("$wpid")
+        fi
+      done
+    fi
   fi
 
   # Sample CPU time delta over 3.0s idle window for accurate idle CPU%.
@@ -713,18 +744,37 @@ run_runtime_section() {
   local builds_dir="$TMP_ROOT/runtime-builds"
   mkdir -p "$builds_dir"
 
-  # Compile the Swift window probe once before launching any app.
+  # Compile the Swift launch+window probe once before launching any app.
+  # It records t0 immediately before Process.run() and polls CGWindowListCopyWindowInfo
+  # inside the same process so spawn/IPC overhead does not distort first-window timing.
   local probe_bin="$TMP_ROOT/cgwin_probe"
   cat > "$TMP_ROOT/cgwin_probe.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
 
-guard CommandLine.arguments.count > 1, let targetPID = Int32(CommandLine.arguments[1]) else {
+guard CommandLine.arguments.count > 1 else {
     exit(2)
 }
+let appPath = CommandLine.arguments[1]
+let proc = Process()
+proc.executableURL = URL(fileURLWithPath: appPath)
+proc.standardOutput = FileHandle.nullDevice
+proc.standardError = FileHandle.nullDevice
+
 let t0 = DispatchTime.now().uptimeNanoseconds
+do {
+    try proc.run()
+} catch {
+    fputs("LAUNCH_ERROR\n", stderr)
+    exit(2)
+}
+let targetPID = proc.processIdentifier
 let deadline = t0 + 15_000_000_000
 while DispatchTime.now().uptimeNanoseconds < deadline {
+    if !proc.isRunning {
+        print("\(targetPID) EXITED")
+        exit(1)
+    }
     if let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
         for win in info {
             guard let pid = win[kCGWindowOwnerPID as String] as? Int32, pid == targetPID else { continue }
@@ -733,13 +783,13 @@ while DispatchTime.now().uptimeNanoseconds < deadline {
                   let h = bounds["Height"] as? Double,
                   w >= 100, h >= 100 else { continue }
             let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000.0
-            print(String(format: "%.1f", ms))
+            print(String(format: "%d %.1f", targetPID, ms))
             exit(0)
         }
     }
     usleep(10_000)
 }
-print("TIMEOUT")
+print("\(targetPID) TIMEOUT")
 exit(1)
 SWIFT
   swiftc -O "$TMP_ROOT/cgwin_probe.swift" -o "$probe_bin"
@@ -770,11 +820,13 @@ SWIFT
         mkdir -p "$go_cache" "$builds_dir/bin"
         bin_path="$builds_dir/bin/$app"
         copy_app_for_build "$app" "$app_copy"
-        local -a env_cmd=(GOCACHE="$go_cache")
+        local -a env_cmd=(env "GOCACHE=$go_cache")
         if [ "$app" = "gogpu" ]; then
           env_cmd+=(CGO_ENABLED=0)
         fi
-        (cd "$app_copy" && env "${env_cmd[@]}" go build -mod=readonly -ldflags="-s -w" -o "$bin_path" . >/dev/null 2>&1)
+        local -a GO_BUILD_FLAGS=()
+        go_build_flags_for_app "$app"
+        (cd "$app_copy" && "${env_cmd[@]}" go build "${GO_BUILD_FLAGS[@]}" -o "$bin_path" . >/dev/null 2>&1)
       fi
     fi
 

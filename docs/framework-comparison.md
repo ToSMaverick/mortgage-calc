@@ -20,8 +20,8 @@ non-mutating run of `mise run bench`
 
 | Field | Value |
 | :--- | :--- |
-| Date (UTC) | `2026-12-24T19:00:01Z` |
-| Commit SHA | `8c290b556ca799d4fcef1eae82c745d4d5ebea69` |
+| Date (UTC) | `2026-12-24T19:19:16Z` |
+| Commit SHA | `ea0268847c2b61bb7c310485fafa763292f092df` |
 | OS | macOS 27.2.1 (build 26B131) |
 | Kernel | `Darwin 27.2.0 arm64` |
 | CPU | Apple M4 (10 cores) |
@@ -38,7 +38,8 @@ non-mutating run of `mise run bench`
 - **Source LOC:** Physical line counts (`wc -l` semantics) across source files
   only. Excludes `node_modules`, `dist`, `target`, `bin`, `obj`, lockfiles,
   generated Wails bindings/build artifacts, CI files, and Helm charts. Inline
-  Rust `#[cfg(test)]` modules are split into the **Tests** column so UI and
+  Rust `#[cfg(test)]` modules and standalone `#[test]` functions (such as
+  `dioxus/src/display.rs`) are split into the **Tests** column so UI and
   domain counts reflect production code.
 - **Dependencies:**
   - Rust apps report direct runtime/build dependencies plus the macOS host
@@ -53,29 +54,43 @@ non-mutating run of `mise run bench`
     [`avalonia/MortgageCalculator.csproj`](../avalonia/MortgageCalculator.csproj);
     transitive counts require the .NET SDK.
 - **Build times & binary sizes:** Every build runs inside an isolated temporary
-  directory deleted on exit (`trap cleanup EXIT INT TERM`), leaving
-  `git status --short` unchanged. Rust builds use a fresh `CARGO_TARGET_DIR`
-  per app (`cargo build --locked --release`). Go builds use a fresh `GOCACHE`
-  per app with a warm module cache (`go build -mod=readonly -ldflags="-s -w"`,
-  plus `CGO_ENABLED=0` for `gogpu` and `bubbletea`). Incremental builds append a
-  single comment line to one UI source file inside the temporary copy.
-  Wails embeds prebuilt `wails/frontend/dist` (~436 KiB on disk, dominated by
-  `Inter-Medium.ttf` at 308 KiB; Vite JS/CSS/HTML is ~87 KiB raw).
-- **Live macOS runtime metrics:** Measured sequentially on an unlocked desktop
-  from the release binaries:
-  - **First Window (ms):** Monotonic wall delta (`CLOCK_MONOTONIC`) from process
-    launch until a compiled Swift probe sees an on-screen window `>= 100×100` px
-    owned by the launched PID via `CGWindowListCopyWindowInfo` (10 ms poll).
+  directory deleted on exit (`trap cleanup EXIT`, with `INT`/`TERM` exiting
+  `130`/`143`), leaving `git status --short` unchanged. Each timed command runs
+  inside a single Python process using `CLOCK_MONOTONIC` (no per-timestamp
+  subprocess spawn overhead). Rust builds use a fresh `CARGO_TARGET_DIR` per app
+  (`cargo build --locked --release`). Go builds use a fresh `GOCACHE` per app
+  with a warm module cache (`go build -mod=readonly -ldflags="-s -w"`, plus
+  `-tags production -trimpath -buildvcs=false` for `wails` matching
+  [`wails/build/darwin/Taskfile.yml`](../wails/build/darwin/Taskfile.yml), and
+  `CGO_ENABLED=0` for `gogpu` and `bubbletea`). Incremental builds append a
+  single comment line to one UI file (or `main.go` for `wails`, which is a
+  backend-only rebuild reusing prebuilt `frontend/dist`). Wails production
+  frontend rebuilds (`vite build --mode production --outDir <tmp>`) are timed
+  separately without mutating `wails/frontend/dist`. Wails embeds ~436 KiB of
+  static assets in `dist/` (dominated by an unused starter `Inter-Medium.ttf`
+  at 308 KiB copied from `public/`; the Vite JS/CSS/HTML bundle is ~87 KiB raw).
+- **Live macOS runtime metrics:** Measured sequentially on an unlocked, quiet
+  desktop from the release binaries:
+  - **First Window (ms):** A compiled Swift probe records `t0` immediately
+    before calling `Foundation.Process.run()` and polls
+    `CGWindowListCopyWindowInfo` every 10 ms inside the same process until an
+    on-screen window `>= 100×100` px owned by that PID appears.
   - **RSS (MiB) & WebKit helper attribution:** After a 3.0 s settle, resident
-    memory is sampled via `ps`. On macOS, `WKWebView` hosts
+    memory is sampled via `ps`. WebKit helper PID diffing runs **strictly for
+    WebView apps** (`wails` and `dioxus`); native GPU apps never attribute
+    external WebKit processes. Because macOS `WKWebView` runs
     `com.apple.WebKit.WebContent`, `GPU`, and `Networking` as `launchd` XPC
-    services (`PPID=1`), not direct child processes of the app PID. To keep
-    WebView vs. GPU comparisons honest, the harness snapshots running
-    `com.apple.WebKit.*` PIDs immediately before launch and attributes newly
-    spawned live helpers to that app. Independent rounding to 0.1 MiB means
-    `Main + Helpers` can differ by `0.1` from `Total` (e.g., `dioxus` below).
+    services (`PPID=1`) rather than direct child processes, the harness
+    snapshots system-wide `com.apple.WebKit.*` PIDs immediately before launch
+    and attributes newly spawned live helpers to the WebView app.
+    **Limitation:** this relies on a quiet desktop — unrelated Safari or
+    WebView activity starting during a WebView app's ~6 s measurement window
+    would be misattributed to that app. Independent rounding to 0.1 MiB means
+    `Main + Helpers` can differ by `0.1` from `Total` (e.g., `dioxus` and
+    `wails` below).
   - **Idle CPU (%):** Delta CPU time over a 3.0 s idle window divided by wall
-    duration. Reported as `main / total` (including attributed WebKit helpers).
+    duration. Reported as `main / total` (including attributed WebKit helpers
+    for `wails` and `dioxus`).
   - Every launched process is terminated cleanly (`SIGTERM`, fallback `SIGKILL`)
     before the next app starts.
 
@@ -83,16 +98,18 @@ non-mutating run of `mise run bench`
 
 ## Executive Summary
 
-| Framework | Lang / Paradigm | UI LOC | Cold Build (s) | Inc. UI (s) | Binary (MiB) | First Win (ms) | Total RSS (MiB) | PR Rounds | Best For |
+| Framework | Lang / Paradigm | UI LOC | Cold Build (s) | Inc. Build (s) | Binary (MiB) | First Win (ms) | Total RSS (MiB) | PR Rounds | Best For |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| **[`wails`](../wails)** | Go + Svelte 5 / WebView | 419 | 13.68 | 0.49 | 10.90 | 704.0 | 198.1 | 2 | Fastest UI authoring & web design fidelity |
-| **[`dioxus`](../dioxus)** | Rust + RSX/CSS / WebView | 533 | 34.81 | 1.02 | 6.77 | 748.6 | 186.5 | 2 | Smallest desktop binary with CSS ergonomics in Rust |
-| **[`slint`](../slint)** | Rust + DSL / Native GPU | 726 | 51.16 | 3.44 | 17.18 | 709.6 | 105.6 | 1 | Best agent ergonomics, a11y & declarative native UI |
-| **[`gpui`](../gpui)** | Rust + Builder / GPU | 777 | 82.03 | 1.58 | 17.28 | 572.2 | 88.7 | 2 | Lowest RSS, native text/DPI & IDE-grade GPU UI |
-| **[`iced`](../iced)** | Rust + Elm / GPU | 805 | 28.66 | 1.80 | 11.00 | 548.7 | 97.2 | 2 | Predictable state architecture & fastest cold Rust build |
-| **[`egui`](../egui)** | Rust + Immediate / GPU | 795 | 35.82 | 1.20 | 15.10 | 567.2 | 122.7 | 3 | Rapid debug/tool UIs & straightforward Rust hacking |
-| **[`gio`](../gio)** | Go + Immediate / CGO GPU | 1,678 | 8.46 | 0.45 | 7.85 | 493.8 | 172.1 | 2 | Fastest startup & lean Go GPU dependency graph |
-| **[`gogpu`](../gogpu)** | Go + Retained / Pure Go GPU | 2,420 | 5.15 | 0.40 | 13.07 | 513.4 | 130.9 | 2 | Zero-CGO Go GPU builds & fastest desktop compilation |
+| **[`wails`](../wails)** | Go + Svelte 5 / WebView | 419 | 13.20 | 0.37\* | 9.01 | 591.3 | 197.0 | 2 | Lowest UI LOC, web design fidelity & `wails3 dev` HMR |
+| **[`dioxus`](../dioxus)** | Rust + RSX/CSS / WebView | 521 | 34.72 | 0.93 | 6.77 | 722.6 | 187.0 | 2 | Smallest desktop binary with CSS ergonomics in Rust |
+| **[`slint`](../slint)** | Rust + DSL / Native GPU | 726 | 51.46 | 3.43 | 17.18 | 612.8 | 106.0 | 1 | Best agent ergonomics, a11y & declarative native UI |
+| **[`gpui`](../gpui)** | Rust + Builder / GPU | 777 | 81.89 | 1.55 | 17.28 | 657.5 | 88.8 | 2 | Lowest RSS, native text/DPI & IDE-grade GPU UI |
+| **[`iced`](../iced)** | Rust + Elm / GPU | 805 | 28.31 | 1.73 | 11.00 | 748.2 | 97.6 | 2 | Predictable state architecture & fastest cold Rust build |
+| **[`egui`](../egui)** | Rust + Immediate / GPU | 795 | 36.21 | 1.14 | 15.10 | 751.2 | 122.1 | 3 | Rapid debug/tool UIs & straightforward Rust hacking |
+| **[`gio`](../gio)** | Go + Immediate / CGO GPU | 1,678 | 8.21 | 0.40 | 7.85 | 446.4 | 172.5 | 2 | Fast startup & lean Go GPU dependency graph |
+| **[`gogpu`](../gogpu)** | Go + Retained / Pure Go GPU | 2,420 | 5.55 | 0.33 | 13.07 | 444.1 | 131.1 | 2 | Zero-CGO Go GPU, fastest cold build & startup |
+
+\* Wails `0.37 s` is a backend-only Go `main.go` incremental rebuild reusing prebuilt `frontend/dist`; a production Svelte/Vite frontend rebuild (`vite build --mode production`) adds `0.88 s` before Go relinking.
 
 ---
 
@@ -104,7 +121,7 @@ non-mutating run of `mise run bench`
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `egui` | 171 | 795 | 258 | 47 | 1,271 | 65.0% |
 | `iced` | 171 | 805 | 256 | 81 | 1,313 | 65.3% |
-| `dioxus` | 171 | 533 | 222 | 22 | 948 | 57.6% |
+| `dioxus` | 171 | 521 | 222 | 34 | 948 | 57.0% |
 | `gpui` | 132 | 777 | 134 | 126 | 1,169 | 74.5% |
 | `slint` | 171 | 726 | 225 | 97 | 1,219 | 64.7% |
 | `wails` | 115 | 419 | 46 | 91 | 671 | 72.2% |
@@ -131,7 +148,7 @@ non-mutating run of `mise run bench`
   from Svelte 5 runes (`App.svelte`, `Slider.svelte`, 243 LOC) and CSS
   (`app.css`, 152 LOC). The only subtle human-readability tax is managing
   async RPC cancellation inside `$effect` (added in PR #40).
-- **Dioxus** achieves the smallest Rust UI (**533 LOC**) by pairing RSX
+- **Dioxus** achieves the smallest Rust UI (**521 LOC**) by pairing RSX
   components with plain CSS (`style.css`, 173 LOC), avoiding RPC boilerplate
   while keeping WebKit's layout engine.
 - **Slint** keeps all UI geometry, theme switching, keyboard handling, and
@@ -150,7 +167,7 @@ non-mutating run of `mise run bench`
 ## 2. Agent / AI Ergonomics
 
 Grounded in repository commit history and actual `sol-loop` review transcripts
-across Forgejo PRs `#36`–`#46`, `#50`, `#51`, `#53`, and `#54`.
+across Forgejo PRs `#23`, `#36`–`#46`, `#50`, `#51`, `#53`, and `#54`.
 
 ### Web-to-Native Portability
 
@@ -197,11 +214,14 @@ checklist in [`docs/design-reference.md`](design-reference.md) via
 
 ### Compiler Feedback & Headless Testability
 
-- **Fastest edit-verify loop:** Go apps rebuild incrementally in
-  **0.40–0.49 s** (`gogpu` 0.40 s, `gio` 0.45 s, `wails` 0.49 s), versus
-  **1.02–3.44 s** for Rust (`dioxus` 1.02 s, `egui` 1.20 s, `gpui` 1.58 s,
-  `iced` 1.80 s, `slint` 3.44 s because `.slint` compilation triggers Rust
-  re-codegeneration).
+- **Fastest edit-verify loop:** Native Go apps rebuild incrementally in
+  **0.33–0.40 s** (`gogpu` 0.33 s, `gio` 0.40 s). Wails splits cleanly into
+  three loops: interactive UI edits via **`wails3 dev` (Vite HMR)**,
+  **backend-only Go rebuilds** (**0.37 s** reusing `frontend/dist`), and
+  **full production UI rebuilds** (`vite build --mode production` **0.88 s** +
+  Go relink **0.37 s**). Rust apps rebuild incrementally in **0.93–3.43 s**
+  (`dioxus` 0.93 s, `egui` 1.14 s, `gpui` 1.55 s, `iced` 1.73 s, `slint`
+  3.43 s because `.slint` compilation triggers Rust re-codegeneration).
 - **Strongest compile-time safety:** `slint` and `iced` catch missing bindings,
   invalid state transitions, and mismatched types before opening a window.
   `gpui` enforces strict ownership/context lifetimes, though its `font-kit`
@@ -244,24 +264,32 @@ Go's native GPU stacks (`gogpu`: 16 modules, `gio`: 22 modules) carry roughly an
 
 ### Build Times & Release Binary Sizes
 
-| Framework | Cold Release (s) | Incremental UI (s) | Binary Size (MiB) | Binary Size (Bytes) | Notes |
+| Framework | Cold Release (s) | Incremental (s) | Binary Size (MiB) | Binary Size (Bytes) | Notes |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| `egui` | 35.82 | 1.20 | 15.10 | 15,835,840 | Includes CLI mode |
-| `iced` | 28.66 | 1.80 | 11.00 | 11,533,568 | Includes CLI mode |
-| `dioxus` | 34.81 | 1.02 | 6.77 | 7,094,080 | Links system macOS `WKWebView` (not bundled) |
-| `gpui` | 82.03 | 1.58 | 17.28 | 18,118,448 | Includes CLI mode |
-| `slint` | 51.16 | 3.44 | 17.18 | 18,016,112 | Includes CLI mode |
-| `wails` | 13.68 | 0.49 | 10.90 | 11,426,258 | Embeds Svelte `dist/` (~436 KiB); uses system `WKWebView` |
-| `gio` | 8.46 | 0.45 | 7.85 | 8,232,370 | Uses CGO on macOS for AppKit/Metal |
-| `gogpu` | 5.15 | 0.40 | 13.07 | 13,707,874 | Pure Go (`CGO_ENABLED=0`) |
-| `bubbletea` | 2.80 | 0.21 | 4.33 | 4,543,346 | Pure Go TUI (`CGO_ENABLED=0`) |
+| `egui` | 36.21 | 1.14 | 15.10 | 15,835,840 | Includes CLI mode |
+| `iced` | 28.31 | 1.73 | 11.00 | 11,533,568 | Includes CLI mode |
+| `dioxus` | 34.72 | 0.93 | 6.77 | 7,094,080 | Links system macOS `WKWebView` (not bundled) |
+| `gpui` | 81.89 | 1.55 | 17.28 | 18,118,448 | Includes CLI mode |
+| `slint` | 51.46 | 3.43 | 17.18 | 18,016,112 | Includes CLI mode |
+| `wails` | 13.20 | 0.37 | 9.01 | 9,450,786 | `-tags production`; backend-only `main.go` inc; embeds `dist/` (~436 KiB); system `WKWebView` |
+| `gio` | 8.21 | 0.40 | 7.85 | 8,232,370 | Uses CGO on macOS for AppKit/Metal |
+| `gogpu` | 5.55 | 0.33 | 13.07 | 13,707,874 | Pure Go (`CGO_ENABLED=0`) |
+| `bubbletea` | 2.76 | 0.15 | 4.33 | 4,543,346 | Pure Go TUI (`CGO_ENABLED=0`) |
 | `avalonia` | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |
 
+Wails production frontend rebuild (`vite build --mode production --outDir <tmp>`,
+excluding Go relink): **0.88 s**. Interactive UI iteration uses `wails3 dev`
+(Vite HMR).
+
 Observations:
-- **Cold compilation:** `gogpu` (**5.15 s**) is **15.9× faster** to cold-build
-  in release mode than `gpui` (**82.03 s**) and **5.6× faster** than the
-  fastest Rust app (`iced`, **28.66 s**).
-- **Binary size caveat:** `dioxus` (6.77 MiB) and `wails` (10.90 MiB) appear
+- **Cold compilation:** `gogpu` (**5.55 s**) is **14.8× faster** to cold-build
+  in release mode than `gpui` (**81.89 s**) and **5.1× faster** than the
+  fastest Rust app (`iced`, **28.31 s**).
+- **Production flag impact on Wails:** Building Wails with `-tags production`
+  (matching `wails/build/darwin/Taskfile.yml`) trims dev logging, DevTools, and
+  dev-server support, producing a **9.01 MiB** binary (compared with 10.90 MiB
+  when omitted).
+- **Binary size caveat:** `dioxus` (6.77 MiB) and `wails` (9.01 MiB) appear
   compact on disk only because both rely on the operating system's preinstalled
   `WKWebView` runtime rather than bundling a renderer/browser engine.
 
@@ -269,34 +297,33 @@ Observations:
 
 | Framework | First Window (ms) | Main RSS (MiB) | WebKit Helper RSS (MiB, count) | Total RSS (MiB) | Idle CPU (main / total) | Notes |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `egui` | 567.2 | 122.7 | 0.0 (0) | 122.7 | 0.00% / 0.00% |  |
-| `iced` | 548.7 | 97.2 | 0.0 (0) | 97.2 | 0.00% / 0.00% |  |
-| `dioxus` | 748.6 | 102.1 | 84.3 (3) | 186.5 | 0.00% / 0.66% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
-| `gpui` | 572.2 | 88.7 | 0.0 (0) | 88.7 | 0.00% / 0.00% |  |
-| `slint` | 709.6 | 105.6 | 0.0 (0) | 105.6 | 0.00% / 0.00% |  |
-| `wails` | 704.0 | 110.3 | 87.8 (3) | 198.1 | 0.00% / 0.66% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
-| `gio` | 493.8 | 172.1 | 0.0 (0) | 172.1 | 0.00% / 0.00% |  |
-| `gogpu` | 513.4 | 130.9 | 0.0 (0) | 130.9 | 0.00% / 0.00% |  |
+| `egui` | 751.2 | 122.1 | 0.0 (0) | 122.1 | 0.00% / 0.00% |  |
+| `iced` | 748.2 | 97.6 | 0.0 (0) | 97.6 | 0.00% / 0.00% |  |
+| `dioxus` | 722.6 | 102.1 | 85.0 (3) | 187.0 | 0.33% / 0.99% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
+| `gpui` | 657.5 | 88.8 | 0.0 (0) | 88.8 | 0.00% / 0.00% |  |
+| `slint` | 612.8 | 106.0 | 0.0 (0) | 106.0 | 0.00% / 0.00% |  |
+| `wails` | 591.3 | 109.0 | 87.9 (3) | 197.0 | 0.00% / 0.00% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
+| `gio` | 446.4 | 172.5 | 0.0 (0) | 172.5 | 0.00% / 0.00% |  |
+| `gogpu` | 444.1 | 131.1 | 0.0 (0) | 131.1 | 0.00% / 0.00% |  |
 | `bubbletea` | N/A | N/A | 0.0 (0) | N/A | N/A | TUI app — no GUI window |
 | `avalonia` | N/A | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |
 
 Key runtime findings:
 - **Hidden WebView memory cost:** Looking only at the main PID makes `dioxus`
-  (102.1 MiB) and `wails` (110.3 MiB) look competitive with native GPU apps.
+  (102.1 MiB) and `wails` (109.0 MiB) look competitive with native GPU apps.
   Including the **3 newly spawned `com.apple.WebKit.*` XPC helpers** raises
-  total RSS to **186.5 MiB** (`dioxus`) and **198.1 MiB** (`wails`) — roughly
-  **2.1×–2.2×** `gpui` (**88.7 MiB**) and **1.9×–2.0×** `iced` (**97.2 MiB**).
-- **Idle CPU:** Every native GPU app measured **0.00%** CPU over the 3-second
-  idle window. Both WebView apps showed **0.00%** on the main process and
-  **0.66%** across WebKit helper processes.
-- **Startup latency:** Go native GPU apps opened windows fastest (`gio`
-  **493.8 ms**, `gogpu` **513.4 ms**), followed closely by Rust GPU apps
-  (`iced` **548.7 ms**, `egui` **567.2 ms**, `gpui` **572.2 ms**), with
-  `wails` (**704.0 ms**), `slint` (**709.6 ms**), and `dioxus` (**748.6 ms**)
-  ~150–255 ms behind.
-- **Gio RSS surprise:** `gio` used **172.1 MiB** despite a 7.85 MiB binary —
-  higher than every other native GPU app (`gpui` 88.7, `iced` 97.2, `slint`
-  105.6, `egui` 122.7, `gogpu` 130.9).
+  total RSS to **187.0 MiB** (`dioxus`) and **197.0 MiB** (`wails`) — roughly
+  **2.1×–2.2×** `gpui` (**88.8 MiB**) and **1.9×–2.0×** `iced` (**97.6 MiB**).
+- **Idle CPU:** Every native GPU app and production `wails` measured **0.00%**
+  CPU over the 3-second idle window; `dioxus` measured **0.33%** main /
+  **0.99%** total (helpers included).
+- **Startup latency:** Pure-Go/CGO Go GPU apps opened windows fastest (`gogpu`
+  **444.1 ms**, `gio` **446.4 ms**), followed by `wails` (**591.3 ms**),
+  `slint` (**612.8 ms**), `gpui` (**657.5 ms**), `dioxus` (**722.6 ms**),
+  `iced` (**748.2 ms**), and `egui` (**751.2 ms**).
+- **Gio RSS surprise:** `gio` used **172.5 MiB** despite a 7.85 MiB binary —
+  higher than every other native GPU app (`gpui` 88.8, `iced` 97.6, `slint`
+  106.0, `egui` 122.1, `gogpu` 131.1).
 
 ---
 
@@ -304,7 +331,7 @@ Key runtime findings:
 
 | Framework | Title Bar Chrome | System Appearance Sync | Font & Tabular Digits | Accessibility Semantics | CGO / Native Runtime Prereqs |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`wails`** | Inset (`MacTitleBarHiddenInset` + CSS `--wails-draggable`) | `matchMedia('(prefers-color-scheme: dark)')` | Embedded `Inter-Medium.ttf` + `tabular-nums` | **Strongest.** Full HTML/ARIA (`role="switch"`, `aria-valuetext`, `aria-expanded`, `aria-label`, `<table>`) via `WKWebView` → VoiceOver | macOS CGO + `WKWebView`; Windows WebView2; Linux WebKitGTK |
+| **`wails`** | Inset (`MacTitleBarHiddenInset` + CSS `--wails-draggable`) | `matchMedia('(prefers-color-scheme: dark)')` | System font stack (`-apple-system`, `BlinkMacSystemFont`, `"Segoe UI"`, `sans-serif`) + `tabular-nums` | **Strongest.** Full HTML/ARIA (`role="switch"`, `aria-valuetext`, `aria-expanded`, `aria-label`, `<table>`) via `WKWebView` → VoiceOver | macOS CGO + `WKWebView`; Windows WebView2; Linux WebKitGTK |
 | **`dioxus`** | Inset (transparent + `window().drag()` primary-button guard) | `dark-light` crate at launch | System sans + CSS `tabular-nums` | **Strong.** Native HTML/ARIA semantics via `WKWebView` → VoiceOver | System `WKWebView` (macOS), WebView2 (Windows), WebKitGTK (Linux) |
 | **`slint`** | Standard native title bar | `dark-light` crate + `Palette.color-scheme` | Platform font metrics | **Strongest native.** `accesskit` (`_macos`, `_windows`, `_unix`, `_ios`, `_winit`) + explicit `accessible-role`/`label`/`value`/`action-*` in `.slint` | Native compiler/backend; pure Rust core with platform bindings |
 | **`gpui`** | Inset (`appears_transparent` + `app_owns_titlebar_drag: true`) | `Theme::sync_system_appearance` | `cx.theme().font_family` + `FontFeatures("tnum")` (requires `font-kit`!) | **Good foundation.** `accesskit` crates linked in `Cargo.lock` via `gpui` (`_macos`, `_windows`, `_unix`) | Metal/AppKit on macOS; Wayland/X11 feature flags on Linux |
@@ -319,7 +346,7 @@ Key runtime findings:
   (TUI) compile with `CGO_ENABLED=0` and no C/Objective-C compiler toolchain.
 - **WebView trade-off:** `wails` and `dioxus` ship lean binaries and get mature
   OS accessibility, crisp text, and CSS responsiveness "for free", but require
-  WebKitGTK on Linux, WebView2 on Windows, and spawn ~84–88 MiB of WebKit XPC
+  WebKitGTK on Linux, WebView2 on Windows, and spawn ~85–88 MiB of WebKit XPC
   helpers on macOS.
 - **Wails tooling footprint:** `wails` is the only desktop app requiring a
   second language toolchain (`node` + `pnpm`) and `wails3` CLI generators,
@@ -333,14 +360,14 @@ Key runtime findings:
 
 | Goal / Constraint | Recommended Framework(s) | Why |
 | :--- | :--- | :--- |
-| **Fastest UI iteration & web design fidelity** | **`wails`** | Lowest UI LOC (419), direct CSS/Svelte authoring, native ARIA accessibility, 0.49 s Go incremental rebuilds. |
-| **Web-style ergonomics inside Rust** | **`dioxus`** | Smallest Rust UI (533 LOC), smallest desktop binary (6.77 MiB), familiar RSX + CSS workflow with zero RPC boilerplate. |
-| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | Only framework approved in 1 `sol-loop` round; clean `.slint` DSL separation, explicit AccessKit semantics, 105.6 MiB RSS, 0.00% idle CPU. |
-| **Lowest memory footprint & IDE-grade GPU feel** | **`gpui`** | Lowest total RSS (88.7 MiB), native OpenType `tnum` font features, Tailwind-like Rust builder ergonomics — accept the 82 s cold release build. |
-| **Clean Elm architecture & fast cold Rust build** | **`iced`** | Fastest Rust cold build (28.66 s), second-lowest RSS (97.2 MiB), explicit `Message`/`update`/`view` loop — note missing AccessKit in this version. |
+| **Lowest UI LOC, web design fidelity & HMR iteration** | **`wails`** | Lowest UI LOC (419), direct CSS/Svelte authoring, native ARIA accessibility, interactive `wails3 dev` Vite HMR (`0.88 s` production Vite rebuild; `0.37 s` backend-only Go rebuild). |
+| **Web-style ergonomics inside Rust** | **`dioxus`** | Smallest Rust UI (521 LOC), smallest desktop binary (6.77 MiB), familiar RSX + CSS workflow with zero RPC boilerplate. |
+| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | Only framework approved in 1 `sol-loop` round; clean `.slint` DSL separation, explicit AccessKit semantics, 106.0 MiB RSS, 0.00% idle CPU. |
+| **Lowest memory footprint & IDE-grade GPU feel** | **`gpui`** | Lowest total RSS (88.8 MiB), native OpenType `tnum` font features, Tailwind-like Rust builder ergonomics — accept the 81.89 s cold release build. |
+| **Clean Elm architecture & fast cold Rust build** | **`iced`** | Fastest Rust cold build (28.31 s), second-lowest RSS (97.6 MiB), explicit `Message`/`update`/`view` loop — note missing AccessKit in this version. |
 | **Pragmatic tool / debug UIs in Rust** | **`egui`** | Straightforward immediate-mode code and AccessKit support, though custom inset chrome and keyboard locks took 3 review rounds. |
-| **Lean, zero-CGO pure-Go GPU desktop app** | **`gogpu`** | Fastest desktop cold build (5.15 s), smallest dependency tree (16 modules), `CGO_ENABLED=0` — trade-off is v0.1 API churn and 2,420 LOC of custom painters. |
-| **Mature Go immediate-mode GPU app** | **`gio`** | Fastest startup (493.8 ms) and compact binary (7.85 MiB) with 22 modules — trade-off is CGO, higher RSS (172.1 MiB), and verbose drawing code (1,678 LOC). |
+| **Lean, zero-CGO pure-Go GPU desktop app** | **`gogpu`** | Fastest desktop cold build (5.55 s) and startup (444.1 ms), smallest dependency tree (16 modules), `CGO_ENABLED=0` — trade-off is v0.1 API churn and 2,420 LOC of custom painters. |
+| **Mature Go immediate-mode GPU app** | **`gio`** | Near-fastest startup (446.4 ms) and compact binary (7.85 MiB) with 22 modules — trade-off is CGO, higher RSS (172.5 MiB), and verbose drawing code (1,678 LOC). |
 
 ---
 
@@ -355,7 +382,7 @@ scope, so they are summarized separately.
 - **Measured metrics (`mise run bench`):**
   - **Source LOC:** 115 Domain, 534 UI/TUI (`main.go`), 451 Tests (`calculator_test.go`, `layout_test.go`, `main_test.go`), **1,100 total** (82.3% UI share of non-test).
   - **Dependencies:** 3 direct (`bubbletea/v2`, `bubbles/v2`, `lipgloss/v2`), 27 indirect, **30 total Go modules** (pure Go, zero CGO).
-  - **Build & binary:** **2.80 s** cold release, **0.21 s** incremental UI, **4.33 MiB** (`4,543,346` bytes).
+  - **Build & binary:** **2.76 s** cold release, **0.15 s** incremental UI, **4.33 MiB** (`4,543,346` bytes).
   - **Runtime:** `N/A` (terminal UI — no GUI window or WebKit helpers).
 - **Trade-offs:** Fastest build and smallest binary in the entire repo, ideal
   for SSH/headless workflows and snapshot-style `View()` unit tests (see PRs
@@ -391,8 +418,10 @@ mise run bench
 ```
 
 `mise run bench` is intentionally optional and is **not** part of
-`mise run check` or `mise run test`. Individual sections can also be run
-directly:
+`mise run check` or `mise run test`. For accurate WebView helper RSS
+attribution (`wails`, `dioxus`), run on a quiet unlocked macOS desktop with no
+unrelated Safari/WebView launches during the measurement window. Individual
+sections can also be run directly:
 
 ```sh
 ./scripts/benchmark-frameworks.sh --section loc
