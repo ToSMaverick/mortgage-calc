@@ -5,7 +5,7 @@ mod models;
 
 use clap::Parser;
 use cli::Cli;
-use eframe::{NativeOptions, run_native};
+use eframe::{run_native, NativeOptions};
 use gui::MortgageCalculatorApp;
 
 fn main() -> eframe::Result<()> {

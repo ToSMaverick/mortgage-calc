@@ -3,7 +3,7 @@ mod cli;
 mod models;
 
 use crate::calculator::MortgageCalculator;
-use crate::models::{MortgageInputs};
+use crate::models::MortgageInputs;
 use clap::Parser;
 use cli::Cli;
 use dioxus::prelude::*;
@@ -26,21 +26,18 @@ fn App() -> Element {
     let mut inputs = use_signal(MortgageInputs::default);
     let mut show_amortization = use_signal(|| false);
     let mut num_amortization_entries = use_signal(|| 12.0);
-    
+
     // Detect system theme (initial)
-    let mut is_dark = use_signal(|| {
-        match dark_light::detect() {
-            Ok(dark_light::Mode::Dark) => true,
-            _ => false,
-        }
-    });
+    let mut is_dark = use_signal(|| matches!(dark_light::detect(), Ok(dark_light::Mode::Dark)));
 
     // Recalculate payment whenever inputs change
-    let payment = use_memo(move || {
-        MortgageCalculator::calculate_payment(&inputs())
-    });
+    let payment = use_memo(move || MortgageCalculator::calculate_payment(&inputs()));
 
-    let theme_class = if is_dark() { "dark-theme" } else { "light-theme" };
+    let theme_class = if is_dark() {
+        "dark-theme"
+    } else {
+        "light-theme"
+    };
 
     rsx! {
         style { {include_str!("./style.css")} }
@@ -62,7 +59,7 @@ fn App() -> Element {
             div { class: "main-layout",
                 div { class: "input-section",
                     h2 { "Loan Information" }
-                    
+
                     InputSlider {
                         label: "Property Value",
                         value: inputs().property_value,
@@ -163,7 +160,7 @@ fn App() -> Element {
 
                 div { class: "results-section",
                     h2 { "Monthly Payment Breakdown" }
-                    
+
                     div { class: "total-payment-container",
                         div { class: "total-label", "Total Monthly Payment" }
                         div { class: "total-amount", "${payment.read().total_monthly.fixed(2)}" }

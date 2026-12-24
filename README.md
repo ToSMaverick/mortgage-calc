@@ -1,6 +1,6 @@
 # Mortgage Calculator - Multi-Framework Comparison
 
-A simple mortgage calculator implemented in various Rust and .NET GUI frameworks to compare developer experience, performance, and architectural patterns.
+A simple mortgage calculator implemented in various Rust, Go and .NET GUI frameworks to compare developer experience, performance, and architectural patterns.
 
 This project is a port and expansion of the original [GitLab DevSecOps Rust Mortgage Calculator](https://gitlab.com/gitlab-da/tutorials/security-and-governance/devsecops/rust/mortgage-calculator).
 
@@ -25,6 +25,33 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 - **Dark Mode Support:** Automatic system theme detection and manual toggles (where applicable).
 - **CLI Mode:** Core logic remains accessible via command line (in Rust versions).
 
+## Verify the Go and Rust applications
+
+Install [mise](https://mise.jdx.dev/getting-started.html) and the native build
+dependencies for your platform's desktop frameworks. Run these commands from
+the repository root in a POSIX shell.
+
+```sh
+mise trust && mise install
+mise run setup:wails-frontend
+mise run check
+```
+
+Run setup once per checkout and again after frontend changes. It runs
+`pnpm --dir wails/frontend install --frozen-lockfile` and builds the assets
+that Wails embeds at compile time. Both `node_modules` and `dist` are ignored.
+
+- `mise run check:rust` checks formatting, runs Clippy with warnings denied,
+  and tests egui, Iced, Dioxus and Slint.
+- `mise run check:go` checks formatting, runs vet and golangci-lint, and tests
+  Bubble Tea, Gio and Wails.
+- `mise run check:wails-frontend` runs Svelte diagnostics.
+- `mise run check` runs all three checks. Use `mise run test` for just the
+  Rust and Go tests.
+
+Checks and tests leave the working tree clean. Each application uses its own
+manifest and lockfiles. Avalonia has a separate .NET setup.
+
 ## How to Run
 
 ### Rust Versions (egui, iced, dioxus, slint)
@@ -34,7 +61,7 @@ Ensure you have the Rust toolchain installed.
 cd <framework-dir>
 cargo run
 ```
-*Note: For **Dioxus**, it is recommended to use the CLI: `dx run`.*
+The Dioxus CLI (`dx`) is optional for desktop development.
 
 ### Go Versions (wails, gio, bubbletea)
 Ensure you have the Go toolchain installed.
@@ -43,7 +70,14 @@ Ensure you have the Go toolchain installed.
 cd <framework-dir>
 go run .
 ```
-*Note: For **Wails**, it is recommended to use the CLI: `wails3 dev` or `wails3 build`.*
+For Wails development, install the local Task and Wails CLI pins from the
+repository root.
+
+```sh
+cd wails
+mise trust && mise install
+mise exec -- wails3 dev
+```
 
 ### .NET Version (AvaloniaUI)
 Ensure you have the .NET 10.0 SDK (or newer) installed.

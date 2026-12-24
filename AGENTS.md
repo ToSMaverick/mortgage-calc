@@ -16,6 +16,15 @@ Markdown links and run `git diff --check`.
 Before assigned implementation or PR work, read
 [the contribution and publication rules](CONTRIBUTING.md).
 
+From the repository root, run `mise trust && mise install`, then
+`mise run setup:wails-frontend` to install frozen dependencies and build the
+assets embedded by Go. Run `mise run check` for the full Go, Rust and Svelte
+gate or `mise run test` for Go and Rust tests alone. Use `mise run check:rust`,
+`mise run check:go` and `mise run check:wails-frontend` for focused checks.
+Keep checks and tests non-mutating and compare `git status --short` before
+and after verification. See the [README](README.md) for platform prerequisites
+and optional Wails tooling.
+
 Forgejo is private; GitHub is public. The framework comparison and application
 instructions remain available in this checkout without private dependencies.
 
