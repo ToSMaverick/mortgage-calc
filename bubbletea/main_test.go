@@ -38,32 +38,37 @@ func TestViewTotalInterest(t *testing.T) {
 	}
 }
 
+var invalidInputCases = []struct {
+	name  string
+	field int
+	value string
+}{
+	{"empty term", 3, ""},
+	{"invalid term", 3, "abc"},
+	{"zero term", 3, "0"},
+	{"negative term", 3, "-1"},
+	{"months overflow", 3, "357913942"},
+	{"empty property value", 0, ""},
+	{"zero property value", 0, "0"},
+	{"negative property value", 0, "-1"},
+	{"infinite property value", 0, "+Inf"},
+	{"excess down payment", 1, "310000"},
+	{"empty down payment", 1, ""},
+	{"invalid down payment", 1, "abc"},
+	{"negative down payment", 1, "-1"},
+	{"invalid rate", 2, "NaN"},
+	{"positive infinite rate", 2, "+Inf"},
+	{"negative infinite rate", 2, "-Inf"},
+	{"negative zero rate", 2, "-0"},
+	{"negative rate", 2, "-1"},
+	{"negative zero HOA", 7, "-0"},
+	{"invalid HOA", 7, "-Inf"},
+	{"payment overflow", 2, "1e100"},
+	{"cost overflow", 0, "1e308"},
+}
+
 func TestViewInvalidInputs(t *testing.T) {
-	for _, tt := range []struct {
-		name  string
-		field int
-		value string
-	}{
-		{"empty term", 3, ""},
-		{"invalid term", 3, "abc"},
-		{"zero term", 3, "0"},
-		{"negative term", 3, "-1"},
-		{"months overflow", 3, "357913942"},
-		{"empty property value", 0, ""},
-		{"zero property value", 0, "0"},
-		{"negative property value", 0, "-1"},
-		{"infinite property value", 0, "+Inf"},
-		{"excess down payment", 1, "310000"},
-		{"empty down payment", 1, ""},
-		{"invalid down payment", 1, "abc"},
-		{"negative down payment", 1, "-1"},
-		{"invalid rate", 2, "NaN"},
-		{"negative rate", 2, "-1"},
-		{"negative zero HOA", 7, "-0"},
-		{"invalid HOA", 7, "-Inf"},
-		{"payment overflow", 2, "1e100"},
-		{"cost overflow", 0, "1e308"},
-	} {
+	for _, tt := range invalidInputCases {
 		t.Run(tt.name, func(t *testing.T) {
 			m := initialModel()
 			m.inputs[tt.field].SetValue(tt.value)
@@ -99,4 +104,75 @@ func TestViewRecoversAfterInvalidTerm(t *testing.T) {
 	m.inputs[3].SetValue("30")
 	m.updateCalculations()
 	checkMetrics(t, m.View().Content, "$1362.69", "$1712.69", "$490569.70", "80.0%", "$250569.70")
+}
+
+func TestViewAmortizationScheduleInvalidInputs(t *testing.T) {
+	t.Run("open schedule after positive infinite rate", func(t *testing.T) {
+		m := initialModel()
+		m.inputs[2].SetValue("+Inf")
+		m = press(m, 'a')
+		view := ansiEscape.ReplaceAllString(m.View().Content, "")
+		if !strings.Contains(view, "AMORTIZATION SCHEDULE") {
+			t.Fatalf("expected Amortization Schedule header, got:\n%s", view)
+		}
+		for _, forbidden := range []string{"NaN", "Inf", "$-0.00", "-0.00"} {
+			if strings.Contains(view, forbidden) {
+				t.Errorf("schedule view contains %q:\n%s", forbidden, view)
+			}
+		}
+		if got := len(m.table.Rows()); got != 0 {
+			t.Errorf("table rows = %d, want 0", got)
+		}
+
+		// Recover by returning to inputs, restoring the valid rate, and reopening the schedule.
+		m = press(m, 'a')
+		m.inputs[2].SetValue("5.5")
+		m.updateCalculations()
+		m = press(m, 'a')
+		recovered := ansiEscape.ReplaceAllString(m.View().Content, "")
+		for _, want := range []string{"$1362.69", "$262.69", "$1100.00", "$239737.31"} {
+			if !strings.Contains(recovered, want) {
+				t.Errorf("recovered schedule view missing %q:\n%s", want, recovered)
+			}
+		}
+		if got := len(m.table.Rows()); got != 360 {
+			t.Errorf("recovered table rows = %d, want 360", got)
+		}
+	})
+
+	for _, tt := range invalidInputCases {
+		t.Run(tt.name, func(t *testing.T) {
+			m := press(initialModel(), 'a')
+			if got := len(m.table.Rows()); got != 360 {
+				t.Fatalf("initial table rows = %d, want 360", got)
+			}
+			original := m.inputs[tt.field].Value()
+			m.inputs[tt.field].SetValue(tt.value)
+			m.updateCalculations()
+			m.updateTableData()
+			view := ansiEscape.ReplaceAllString(m.View().Content, "")
+			for _, forbidden := range []string{"NaN", "Inf", "$-0.00", "-0.00", "$1362.69"} {
+				if strings.Contains(view, forbidden) {
+					t.Errorf("schedule view contains %q:\n%s", forbidden, view)
+				}
+			}
+			if got := len(m.table.Rows()); got != 0 {
+				t.Errorf("table rows = %d, want 0", got)
+			}
+
+			// Recover once the valid input returns.
+			m.inputs[tt.field].SetValue(original)
+			m.updateCalculations()
+			m.updateTableData()
+			recovered := ansiEscape.ReplaceAllString(m.View().Content, "")
+			for _, want := range []string{"$1362.69", "$262.69", "$1100.00", "$239737.31"} {
+				if !strings.Contains(recovered, want) {
+					t.Errorf("recovered schedule view missing %q:\n%s", want, recovered)
+				}
+			}
+			if got := len(m.table.Rows()); got != 360 {
+				t.Errorf("recovered table rows = %d, want 360", got)
+			}
+		})
+	}
 }

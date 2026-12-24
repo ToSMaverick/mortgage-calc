@@ -154,13 +154,10 @@ func finite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
-func (m *model) updateCalculations() {
-	m.payment = MortgagePayment{}
-	m.ltv, m.totalCost, m.totalInterest = 0, 0, 0
-
+func (m *model) parseValidatedCalculation() (MortgageInputs, MortgagePayment, float64, bool) {
 	term, err := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
 	if err != nil || term == 0 || term > math.MaxUint32/12 {
-		return
+		return MortgageInputs{}, MortgagePayment{}, 0, false
 	}
 	inputs := MortgageInputs{LoanTermYears: uint32(term)}
 	for i, field := range []*float64{
@@ -172,17 +169,28 @@ func (m *model) updateCalculations() {
 		}
 		value, err := strconv.ParseFloat(m.inputs[i].Value(), 64)
 		if err != nil || math.Signbit(value) || !finite(value) {
-			return
+			return MortgageInputs{}, MortgagePayment{}, 0, false
 		}
 		*field = value
 	}
 	if inputs.PropertyValue == 0 || inputs.DownPayment > inputs.PropertyValue {
-		return
+		return MortgageInputs{}, MortgagePayment{}, 0, false
 	}
 	inputs.LoanAmount = inputs.PropertyValue - inputs.DownPayment
 	payment := m.calculator.CalculatePayment(inputs)
 	cost := m.calculator.CalculateTotalCost(payment.PrincipalInterest, inputs.LoanTermYears)
 	if !finite(payment.TotalMonthly) || !finite(cost) {
+		return MortgageInputs{}, MortgagePayment{}, 0, false
+	}
+	return inputs, payment, cost, true
+}
+
+func (m *model) updateCalculations() {
+	m.payment = MortgagePayment{}
+	m.ltv, m.totalCost, m.totalInterest = 0, 0, 0
+
+	inputs, payment, cost, ok := m.parseValidatedCalculation()
+	if !ok {
 		return
 	}
 	m.payment = payment
@@ -194,15 +202,16 @@ func (m *model) updateCalculations() {
 }
 
 func (m *model) updateTableData() {
-	propVal, _ := strconv.ParseFloat(m.inputs[0].Value(), 64)
-	downPay, _ := strconv.ParseFloat(m.inputs[1].Value(), 64)
-	rate, _ := strconv.ParseFloat(m.inputs[2].Value(), 64)
-	term, _ := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
+	inputs, _, _, ok := m.parseValidatedCalculation()
+	if !ok {
+		m.table.SetRows(nil)
+		return
+	}
 
 	schedule := m.calculator.GenerateAmortizationSchedule(
-		propVal-downPay,
-		rate,
-		uint32(term),
+		inputs.LoanAmount,
+		inputs.InterestRate,
+		inputs.LoanTermYears,
 	)
 
 	format := "$%.2f"
@@ -211,6 +220,10 @@ func (m *model) updateTableData() {
 	}
 	rows := make([]table.Row, len(schedule))
 	for i, e := range schedule {
+		if !finite(e.PaymentAmount) || !finite(e.PrincipalPayment) || !finite(e.InterestPayment) || !finite(e.RemainingBalance) {
+			m.table.SetRows(nil)
+			return
+		}
 		rows[i] = table.Row{
 			fmt.Sprintf("%d", e.PaymentNumber),
 			fmt.Sprintf(format, e.PaymentAmount),
