@@ -24,6 +24,7 @@ SECTION="all"
 FILTER_APP=""
 TMP_ROOT=""
 ACTIVE_PID=""
+ACTIVE_PID_FILE=""
 
 usage() {
   cat <<'EOF'
@@ -128,10 +129,19 @@ terminate_pid() {
 cleanup() {
   local rc=$?
   set +e
-  if [ -n "$ACTIVE_PID" ]; then
-    terminate_pid "$ACTIVE_PID"
+  local active="$ACTIVE_PID"
+  local file_pid=""
+  if [ -n "$ACTIVE_PID_FILE" ] && [ -f "$ACTIVE_PID_FILE" ]; then
+    file_pid="$(cat "$ACTIVE_PID_FILE" 2>/dev/null || true)"
+  fi
+  if [ -n "$active" ]; then
+    terminate_pid "$active"
     ACTIVE_PID=""
   fi
+  if [ -n "$file_pid" ] && [ "$file_pid" != "$active" ]; then
+    terminate_pid "$file_pid"
+  fi
+  ACTIVE_PID_FILE=""
   if [ -n "$TMP_ROOT" ] && [ -d "$TMP_ROOT" ]; then
     rm -rf "$TMP_ROOT"
     TMP_ROOT=""
@@ -565,7 +575,15 @@ run_build_section() {
       inc_s="$(time_cmd "$app_copy" "${env_cmd[@]}" go build "${GO_BUILD_FLAGS[@]}" -o "$bin_path" .)"
 
       if [ "$app" = "wails" ]; then
-        wails_fe_build_s="$(time_cmd "$ROOT_DIR/wails/frontend" pnpm exec vite build --mode production --emptyOutDir --outDir "$app_copy/frontend/dist")"
+        if [ ! -d "$ROOT_DIR/wails/frontend/node_modules" ]; then
+          echo "Error: wails/frontend/node_modules is missing. Run 'mise run setup:wails-frontend' first." >&2
+          exit 1
+        fi
+        # Isolate node_modules inside TMP_ROOT (APFS COW clone on macOS, fallback to cp -R)
+        # so Vite's config loader (.vite-temp) never writes into the repository checkout.
+        cp -cR "$ROOT_DIR/wails/frontend/node_modules" "$app_copy/frontend/node_modules" 2>/dev/null \
+          || cp -R "$ROOT_DIR/wails/frontend/node_modules" "$app_copy/frontend/node_modules"
+        wails_fe_build_s="$(time_cmd "$app_copy/frontend" pnpm exec vite build --mode production --emptyOutDir --outDir "$app_copy/frontend/dist")"
       fi
 
       bytes="$(stat -f%z "$bin_path")"
@@ -611,11 +629,16 @@ measure_app_runtime() {
   local probe_out=""
   local app_pid=""
   local ttfw_ms="TIMEOUT"
-  if probe_out="$("$probe_bin" "$bin_path" 2>/dev/null)"; then
+  ACTIVE_PID_FILE="$TMP_ROOT/active_${app}.pid"
+  rm -f "$ACTIVE_PID_FILE"
+  if probe_out="$("$probe_bin" "$bin_path" "$ACTIVE_PID_FILE" 2>/dev/null)"; then
     read -r app_pid ttfw_ms <<< "$probe_out"
   else
     read -r app_pid ttfw_ms <<< "$probe_out"
     [ -z "$ttfw_ms" ] && ttfw_ms="TIMEOUT"
+  fi
+  if [ -z "$app_pid" ] && [ -f "$ACTIVE_PID_FILE" ]; then
+    app_pid="$(cat "$ACTIVE_PID_FILE" 2>/dev/null || true)"
   fi
   ACTIVE_PID="$app_pid"
 
@@ -624,6 +647,8 @@ measure_app_runtime() {
 
   if [ -z "$app_pid" ] || ! kill -0 "$app_pid" 2>/dev/null; then
     ACTIVE_PID=""
+    rm -f "$ACTIVE_PID_FILE"
+    ACTIVE_PID_FILE=""
     echo "| \`$app\` | $ttfw_ms | EXITED | EXITED | EXITED | EXITED | Process exited before steady state |"
     return 0
   fi
@@ -718,6 +743,8 @@ PY
 
   terminate_pid "$app_pid"
   ACTIVE_PID=""
+  rm -f "$ACTIVE_PID_FILE"
+  ACTIVE_PID_FILE=""
   # Brief pause so XPC helpers finish tearing down before the next app launches.
   sleep 0.5
 
@@ -750,12 +777,28 @@ run_runtime_section() {
   local probe_bin="$TMP_ROOT/cgwin_probe"
   cat > "$TMP_ROOT/cgwin_probe.swift" <<'SWIFT'
 import CoreGraphics
+import Darwin
 import Foundation
 
-guard CommandLine.arguments.count > 1 else {
+private var gTargetPID: pid_t = 0
+
+private func handleTerminationSignal(_ sig: Int32) {
+    let pid = gTargetPID
+    if pid > 0 {
+        _ = Darwin.kill(pid, SIGTERM)
+    }
+    Darwin._exit(sig == SIGINT ? 130 : 143)
+}
+
+guard CommandLine.arguments.count > 2 else {
     exit(2)
 }
 let appPath = CommandLine.arguments[1]
+let pidFilePath = CommandLine.arguments[2]
+
+signal(SIGINT, handleTerminationSignal)
+signal(SIGTERM, handleTerminationSignal)
+
 let proc = Process()
 proc.executableURL = URL(fileURLWithPath: appPath)
 proc.standardOutput = FileHandle.nullDevice
@@ -769,6 +812,9 @@ do {
     exit(2)
 }
 let targetPID = proc.processIdentifier
+gTargetPID = targetPID
+try? "\(targetPID)\n".write(toFile: pidFilePath, atomically: true, encoding: .utf8)
+
 let deadline = t0 + 15_000_000_000
 while DispatchTime.now().uptimeNanoseconds < deadline {
     if !proc.isRunning {

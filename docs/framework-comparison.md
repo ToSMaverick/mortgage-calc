@@ -21,7 +21,8 @@ non-mutating run of `mise run bench`
 | Field | Value |
 | :--- | :--- |
 | Date (UTC) | `2026-12-24T19:19:16Z` |
-| Commit SHA | `ea0268847c2b61bb7c310485fafa763292f092df` |
+| Application revision (`main`) | `8c290b556ca799d4fcef1eae82c745d4d5ebea69` |
+| Benchmark harness | [`scripts/benchmark-frameworks.sh`](../scripts/benchmark-frameworks.sh) (measured on PR #55) |
 | OS | macOS 27.2.1 (build 26B131) |
 | Kernel | `Darwin 27.2.0 arm64` |
 | CPU | Apple M4 (10 cores) |
@@ -218,8 +219,8 @@ checklist in [`docs/design-reference.md`](design-reference.md) via
   **0.33–0.40 s** (`gogpu` 0.33 s, `gio` 0.40 s). Wails splits cleanly into
   three loops: interactive UI edits via **`wails3 dev` (Vite HMR)**,
   **backend-only Go rebuilds** (**0.37 s** reusing `frontend/dist`), and
-  **full production UI rebuilds** (`vite build --mode production` **0.88 s** +
-  Go relink **0.37 s**). Rust apps rebuild incrementally in **0.93–3.43 s**
+  **production frontend rebuilds** (`vite build --mode production` **0.88 s**,
+  excluding Go relinking of embedded `dist/`). Rust apps rebuild incrementally in **0.93–3.43 s**
   (`dioxus` 0.93 s, `egui` 1.14 s, `gpui` 1.55 s, `iced` 1.73 s, `slint`
   3.43 s because `.slint` compilation triggers Rust re-codegeneration).
 - **Strongest compile-time safety:** `slint` and `iced` catch missing bindings,

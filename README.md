@@ -21,7 +21,7 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 
 ## Framework Comparison Summary
 
-Measured on macOS 27.2.1 (Apple M4, 16 GiB) at commit `ea02688`. See the full
+Measured on macOS 27.2.1 (Apple M4, 16 GiB) against application revision `8c290b5`. See the full
 [framework comparison and benchmark report](docs/framework-comparison.md) for
 readability, AI-agent ergonomics, `sol-loop` review findings, accessibility,
 and the `bubbletea`/`avalonia` appendix.
