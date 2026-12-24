@@ -118,19 +118,17 @@ impl Palette {
 
     fn header(&self, ui: &mut Ui, dark: bool) {
         row(ui, 72., |ui| {
+            let start = ui.next_widget_position();
             if cfg!(target_os = "macos") {
                 ui.add_space(78.);
             }
             ui.label(text("Mortgage Calculator", 23., 700., self.ink));
+            let mut controls_left = start.x;
             right(ui, |ui| {
                 let (rect, response) = ui.allocate_exact_size(vec2(42., 24.), Sense::click());
                 response.widget_info(|| {
                     WidgetInfo::selected(egui::Role::CheckBox, true, dark, "Dark Mode")
                 });
-                if response.clicked() {
-                    ui.ctx()
-                        .set_theme(if dark { Theme::Light } else { Theme::Dark });
-                }
                 ui.painter()
                     .rect_filled(rect, 12, if dark { self.accent } else { self.muted });
                 ui.painter().circle_filled(
@@ -140,8 +138,22 @@ impl Palette {
                 );
                 self.focus(ui, &response, 15);
                 ui.add_space(12.);
-                ui.label(text("Dark Mode", 15., 500., self.ink));
+                let label = ui.add(
+                    egui::Label::new(text("Dark Mode", 15., 500., self.ink)).sense(Sense::click()),
+                );
+                if response.clicked() || label.clicked() {
+                    ui.ctx()
+                        .set_theme(if dark { Theme::Light } else { Theme::Dark });
+                }
+                controls_left = label.rect.left();
             });
+            if cfg!(target_os = "macos") {
+                let drag_rect = Rect::from_min_max(start, pos2(controls_left, start.y + 72.));
+                let drag = ui.interact(drag_rect, ui.scope_id().with("header-drag"), Sense::drag());
+                if drag.drag_started_by(egui::PointerButton::Primary) {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+            }
         });
     }
 
@@ -447,26 +459,42 @@ impl Palette {
             self.result_row(ui, "Total Interest", usd(cost - i.loan_amount), None, true);
             ui.add_space(16.);
             let label = if *expanded {
-                "Hide Amortization Schedule  ⌃"
+                "Hide Amortization Schedule"
             } else {
-                "Show Amortization Schedule  ⌄"
+                "Show Amortization Schedule"
             };
-            let button = egui::Button::new(text(label, 16., 650., self.contrast))
-                .corner_radius(10)
-                .stroke(egui::Stroke::NONE);
-            let size = vec2(ui.available_width(), 44.);
-            let response = ui
-                .scope(|ui| {
-                    let widgets = &mut ui.visuals_mut().widgets;
-                    widgets.inactive.bg_fill = self.accent;
-                    widgets.hovered.bg_fill = self.hover;
-                    widgets.active.bg_fill = self.hover;
-                    widgets.inactive.weak_bg_fill = self.accent;
-                    widgets.hovered.weak_bg_fill = self.hover;
-                    widgets.active.weak_bg_fill = self.hover;
-                    ui.add_sized(size, button)
-                })
-                .inner;
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 44.), Sense::click());
+            response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
+            let fill = if response.hovered() || response.is_pointer_button_down_on() {
+                self.hover
+            } else {
+                self.accent
+            };
+            ui.painter().rect_filled(rect, 10, fill);
+            let galley = egui::WidgetText::from(text(label, 16., 650., self.contrast)).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Button,
+            );
+            let chevron_gap = 10.;
+            let chevron_w = 10.;
+            let total_w = galley.size().x + chevron_gap + chevron_w;
+            let start_x = rect.center().x - total_w / 2.;
+            let text_pos = pos2(start_x, rect.center().y - galley.size().y / 2.);
+            let cx = start_x + galley.size().x + chevron_gap + chevron_w / 2.;
+            let cy = rect.center().y;
+            let dy = if *expanded { -2.5 } else { 2.5 };
+            ui.painter().galley(text_pos, galley, self.contrast);
+            ui.painter().add(egui::Shape::line(
+                vec![
+                    pos2(cx - 5., cy - dy),
+                    pos2(cx, cy + dy),
+                    pos2(cx + 5., cy - dy),
+                ],
+                egui::Stroke::new(2., self.contrast),
+            ));
             self.focus(ui, &response, 13);
             if response.clicked() {
                 *expanded = !*expanded;
@@ -514,12 +542,24 @@ impl Palette {
             .max_height(height)
             .show_rows(ui, TABLE_ROW_HEIGHT, count, |ui, range| {
                 if table.has_focus() {
-                    let pages = ui.input(|input| {
-                        input.num_presses(egui::Key::PageUp) as f32
-                            - input.num_presses(egui::Key::PageDown) as f32
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            table.id,
+                            egui::EventFilter {
+                                vertical_arrows: true,
+                                ..Default::default()
+                            },
+                        );
                     });
-                    if pages != 0. {
-                        ui.scroll_with_delta(vec2(0., pages * height));
+                    let delta = ui.input(|input| {
+                        let pages = input.num_presses(egui::Key::PageUp) as f32
+                            - input.num_presses(egui::Key::PageDown) as f32;
+                        let rows = input.num_presses(egui::Key::ArrowUp) as f32
+                            - input.num_presses(egui::Key::ArrowDown) as f32;
+                        pages * height + rows * TABLE_ROW_HEIGHT
+                    });
+                    if delta != 0. {
+                        ui.scroll_with_delta(vec2(0., delta));
                     }
                 }
                 for index in range {
@@ -552,25 +592,28 @@ impl Palette {
             _ => self.panel,
         };
         ui.painter().rect_filled(rect, 0, fill);
-        ui.columns_const(|cols: &mut [Ui; 5]| {
-            for (n, (col, value)) in cols.iter_mut().zip(values).enumerate() {
-                row(col, TABLE_ROW_HEIGHT, |ui| {
-                    let cell = if index.is_none() {
-                        text(value, 15., 650., self.ink)
-                    } else {
-                        figure(value, 15., 500., self.ink)
-                    };
-                    if n == 0 {
-                        ui.add_space(14.);
-                        ui.label(cell);
-                    } else {
-                        right(ui, |ui| {
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            ui.columns_const(|cols: &mut [Ui; 5]| {
+                for (n, (col, value)) in cols.iter_mut().zip(values).enumerate() {
+                    row(col, TABLE_ROW_HEIGHT, |ui| {
+                        let cell = if index.is_none() {
+                            text(value, 15., 650., self.ink)
+                        } else {
+                            figure(value, 15., 500., self.ink)
+                        };
+                        if n == 0 {
                             ui.add_space(14.);
                             ui.label(cell);
-                        });
-                    }
-                });
-            }
+                        } else {
+                            right(ui, |ui| {
+                                ui.add_space(14.);
+                                ui.label(cell);
+                            });
+                        }
+                    });
+                }
+            });
         });
     }
 }
