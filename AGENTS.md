@@ -18,3 +18,17 @@ Before assigned implementation or PR work, read
 
 Forgejo is private; GitHub is public. The framework comparison and application
 instructions remain available in this checkout without private dependencies.
+
+## Agent skills
+
+### Issue tracker
+
+Forgejo (`maverick/mortgage-calc`) via `fj -R Forgejo`. See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root, created lazily when needed). See [docs/agents/domain.md](docs/agents/domain.md).

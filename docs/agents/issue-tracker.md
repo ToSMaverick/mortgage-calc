@@ -1,0 +1,56 @@
+# Issue tracker: Forgejo
+
+Issues and specs: https://forgejo.michaelfischer.at/maverick/mortgage-calc/issues
+
+Forgejo is the authoritative tracker for this repository. GitHub is a public
+publication mirror of `main` and all tags, not a second authoritative tracker;
+external GitHub reports or PRs are carried into Forgejo deliberately with their
+source link and attribution preserved.
+
+## Local access
+
+Use authenticated `fj` from this checkout and select remote `Forgejo` explicitly.
+Place `-R Forgejo` *after* the subcommand (`issue` or `pr`), pass multiline
+bodies and comments via `--body-file`, and never commit or print credentials.
+Verify the target repository before writes.
+
+```sh
+fj -H forgejo.michaelfischer.at repo view maverick/mortgage-calc
+fj issue -R Forgejo search --state open
+fj issue -R Forgejo view NUMBER
+fj issue -R Forgejo view NUMBER comments
+fj issue -R Forgejo create "Title" --body-file /path/to/body.md
+fj issue -R Forgejo comment NUMBER --body-file /path/to/comment.md
+fj issue -R Forgejo edit NUMBER labels --add LABEL
+fj issue -R Forgejo close NUMBER
+```
+
+Pull requests:
+
+```sh
+fj pr -R Forgejo search
+fj pr -R Forgejo create "Title" --base main --head BRANCH --body-file /path/to/body.md
+```
+
+Check `fj ... --help` for any unlisted operation.
+
+## Conventions
+
+- Read an issue's full body and comments before working on it.
+- Record verification results and remaining work before closing an issue.
+- Prefer flat, independent PRs targeting `main`.
+- **Related issues:** put a task list in the parent issue and `Part of #NUMBER` in each child. Record `Blocked by: #NUMBER` at the top of a dependent issue. Use full URLs for cross-repository references.
+- **Wayfinding:** use `wayfinder:map` on the parent and `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling`, or `wayfinder:task` on children. Create these labels when the workflow is used. Select the first open, unassigned, unblocked child in map order.
+- Before changing labels, read [triage-labels.md](triage-labels.md). Labels inspect with `fj -H forgejo.michaelfischer.at repo labels maverick/mortgage-calc view`.
+
+## Pull requests as a triage surface
+
+**PRs as a request surface: no.** PRs are reviewed implementation results, not an automatic task-request queue.
+
+## When a skill says "publish to the issue tracker"
+
+Create a Forgejo issue on `maverick/mortgage-calc`.
+
+## When a skill says "fetch the relevant ticket"
+
+Read it with `fj issue -R Forgejo view NUMBER` and `fj issue -R Forgejo view NUMBER comments`.
