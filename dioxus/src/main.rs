@@ -58,7 +58,14 @@ fn App() -> Element {
         style { {include_str!("style.css")} }
         div { class: "shell", class: if is_dark() { "dark-theme" },
             header { class: if cfg!(target_os = "macos") { "inset" },
-                h1 { onmousedown: move |_| dioxus::desktop::window().drag(), "Mortgage Calculator" }
+                h1 {
+                    onmousedown: move |evt| {
+                        if evt.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary) {
+                            dioxus::desktop::window().drag();
+                        }
+                    },
+                    "Mortgage Calculator"
+                }
                 label {
                     "Dark Mode"
                     input {
