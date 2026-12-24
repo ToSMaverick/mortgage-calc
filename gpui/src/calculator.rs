@@ -45,7 +45,11 @@ impl MortgageInputs {
         } else {
             0.
         };
-        let total_cost = principal_interest * months;
+        let total_cost = if rate == 0. {
+            amount
+        } else {
+            principal_interest * months
+        };
         MortgagePayment {
             ltv,
             principal_interest,
@@ -99,6 +103,20 @@ mod tests {
         assert_eq!(payment.pmi, 112.5);
         assert_eq!(payment.total_monthly, 1292.5);
         assert_eq!(payment.total_interest, 0.);
+    }
+
+    #[test]
+    fn zero_interest_stays_exact_when_monthly_principal_repeats() {
+        let payment = MortgageInputs {
+            property_value: 40000.,
+            down_payment: 9000.,
+            interest_rate: 0.,
+            term: 5,
+            ..example()
+        }
+        .calculate();
+        assert_eq!(payment.total_interest, 0.);
+        assert_eq!(payment.total_cost, 31000.);
     }
 
     #[test]
