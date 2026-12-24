@@ -1,14 +1,19 @@
+mod controls;
 mod display;
 mod style;
 
 use crate::calculator::MortgageCalculator;
 use crate::models::{MortgageInputs, MortgagePayment};
-use display::{portions, usd};
-use iced::keyboard::{self, Key, key::Named};
-use iced::widget::{
-    button, column, container, operation, responsive, row, scrollable, slider, space, text, toggler,
+use controls::{
+    Control,
+    Control::{Appearance, Schedule},
+    Input,
+    Input::*,
 };
-use iced::{Center, Color, Element, Fill, Font, Length, Subscription, Task, Theme, border, font};
+use display::{portions, usd};
+use iced::keyboard::key::Named;
+use iced::widget::{button, column, container, responsive, row, scrollable, space, text, toggler};
+use iced::{Center, Color, Element, Fill, Font, Length, Theme, border, font};
 use style::Colors;
 
 type View = Element<'static, Message>;
@@ -22,52 +27,12 @@ pub struct MortgageCalculatorApp {
     focus: Option<Control>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Control {
-    Theme,
-    Property,
-    Down,
-    Rate,
-    Term,
-    Tax,
-    Insurance,
-    Pmi,
-    Hoa,
-    Schedule,
-    Count,
-}
-
-use Control::*;
-
-const TAB_ORDER: [Control; 11] = [
-    Control::Theme,
-    Property,
-    Down,
-    Rate,
-    Term,
-    Tax,
-    Insurance,
-    Pmi,
-    Hoa,
-    Schedule,
-    Count,
-];
-
 #[derive(Debug, Clone)]
 pub enum Message {
-    Change(Control, f64),
+    Change(Input, f64),
     ToggleTheme(bool),
     ToggleSchedule,
     Key(Named, bool),
-}
-
-struct Field {
-    label: &'static str,
-    unit: &'static str,
-    formatted: String,
-    value: f64,
-    range: std::ops::RangeInclusive<f64>,
-    step: f64,
 }
 
 impl MortgageCalculatorApp {
@@ -91,176 +56,6 @@ impl MortgageCalculatorApp {
         self.colors().theme()
     }
 
-    fn field(&self, control: Control) -> Field {
-        let i = &self.inputs;
-        let (label, unit, value, range, step) = match control {
-            Property => (
-                "Property Value",
-                "",
-                i.property_value,
-                50_000.0..=2_000_000.,
-                5_000.,
-            ),
-            Down => (
-                "Down Payment",
-                "",
-                i.down_payment,
-                0.0..=i.property_value,
-                5_000.,
-            ),
-            Rate => ("Interest Rate", "", i.interest_rate, 0.0..=15., 0.125),
-            Term => ("Loan Term", "", i.loan_term_years as f64, 1.0..=40., 1.),
-            Tax => (
-                "Property Tax",
-                "annual",
-                i.property_tax_annual,
-                0.0..=20_000.,
-                100.,
-            ),
-            Insurance => (
-                "Home Insurance",
-                "annual",
-                i.home_insurance_annual,
-                0.0..=5_000.,
-                50.,
-            ),
-            Pmi => ("PMI Rate", "annual", i.pmi_rate, 0.0..=2., 0.01),
-            Hoa => ("HOA Fee", "monthly", i.hoa_monthly, 0.0..=1_000., 10.),
-            Count => (
-                "Number of payments",
-                "",
-                self.num_amortization_entries,
-                1.0..=480.,
-                1.,
-            ),
-            _ => unreachable!("only sliders have fields"),
-        };
-        let formatted = match control {
-            Rate => format!("{value:.3}%"),
-            Pmi => format!("{value:.2}%"),
-            Term => format!("{value} years"),
-            Count => value.to_string(),
-            _ => usd(value),
-        };
-        Field {
-            label,
-            unit,
-            formatted,
-            value,
-            range,
-            step,
-        }
-    }
-
-    pub fn subscription(&self) -> Subscription<Message> {
-        keyboard::listen().filter_map(|event| match event {
-            keyboard::Event::KeyPressed {
-                key: Key::Named(key),
-                modifiers,
-                ..
-            } => Some(Message::Key(key, modifiers.shift())),
-            _ => None,
-        })
-    }
-
-    pub fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::Key(key, shift) => return self.key(key, shift),
-            Message::ToggleTheme(dark) => self.dark = dark,
-            Message::ToggleSchedule => {
-                self.show_amortization = !self.show_amortization;
-                self.focus = None;
-                if self.show_amortization {
-                    return operation::snap_to_end("page");
-                }
-            }
-            Message::Change(control, value) => {
-                let i = &mut self.inputs;
-                match control {
-                    Property => i.property_value = value,
-                    Down => i.down_payment = value,
-                    Rate => i.interest_rate = value,
-                    Term => i.loan_term_years = value as u32,
-                    Tax => i.property_tax_annual = value,
-                    Insurance => i.home_insurance_annual = value,
-                    Pmi => i.pmi_rate = value,
-                    Hoa => i.hoa_monthly = value,
-                    Count => self.num_amortization_entries = value,
-                    _ => unreachable!("only sliders change numeric values"),
-                }
-                i.down_payment = i.down_payment.min(i.property_value);
-                i.loan_amount = i.property_value - i.down_payment;
-                self.payment = MortgageCalculator::calculate_payment(i);
-            }
-        }
-        self.focus = None;
-        Task::none()
-    }
-
-    fn key(&mut self, key: Named, shift: bool) -> Task<Message> {
-        if key == Named::Tab {
-            let len = TAB_ORDER.len() - usize::from(!self.show_amortization);
-            let current = TAB_ORDER.iter().position(|&id| Some(id) == self.focus);
-            let next = if shift {
-                (current.unwrap_or(0) + len - 1) % len
-            } else {
-                current.map_or(0, |i| (i + 1) % len)
-            };
-            let control = TAB_ORDER[next];
-            self.focus = Some(control);
-            return match control {
-                Count => operation::snap_to_end("page"),
-                Insurance | Pmi | Hoa | Schedule => {
-                    operation::scroll_to("page", operation::AbsoluteOffset { x: 0., y: 170. })
-                }
-                _ => operation::snap_to("page", operation::RelativeOffset::START),
-            };
-        }
-        if key == Named::Escape {
-            self.focus = None;
-        }
-        let Some(control) = self.focus else {
-            return Task::none();
-        };
-        let action = match control {
-            Control::Theme | Schedule => {
-                if !matches!(key, Named::Space | Named::Enter) {
-                    return Task::none();
-                }
-                if control == Schedule {
-                    Message::ToggleSchedule
-                } else {
-                    Message::ToggleTheme(!self.dark)
-                }
-            }
-            _ => {
-                let f = self.field(control);
-                let min = *f.range.start();
-                let max = *f.range.end();
-                let value = match key {
-                    Named::Home => min,
-                    Named::End => max,
-                    Named::ArrowLeft | Named::ArrowDown => f.value - f.step,
-                    Named::ArrowRight | Named::ArrowUp => f.value + f.step,
-                    Named::PageDown | Named::PageUp if control == Count => {
-                        return operation::scroll_by(
-                            "payments",
-                            operation::AbsoluteOffset {
-                                x: 0.,
-                                y: if key == Named::PageDown { 320. } else { -320. },
-                            },
-                        );
-                    }
-                    _ => return Task::none(),
-                };
-                Message::Change(control, value.clamp(min, max))
-            }
-        };
-        let task = self.update(action);
-        self.focus = Some(control);
-        task
-    }
-
     pub fn view(&self) -> Element<'_, Message> {
         responsive(|size| {
             let compact = size.width <= 950.;
@@ -276,7 +71,7 @@ impl MortgageCalculatorApp {
                 space::horizontal(),
                 body("Dark Mode"),
                 space().width(6),
-                self.outline(Control::Theme, switch)
+                self.outline(Appearance, switch)
             ]
             .align_y(Center)
             .height(72);
@@ -308,41 +103,6 @@ impl MortgageCalculatorApp {
             .into()
         })
         .into()
-    }
-
-    fn outline(&self, control: Control, widget: impl Into<View>) -> View {
-        let focused = self.focus == Some(control);
-        let c = self.colors();
-        container(widget)
-            .padding(6)
-            .style(move |_| {
-                let style = container::Style::default();
-                if focused {
-                    style.border(border::rounded(12).color(c.accent).width(3))
-                } else {
-                    style
-                }
-            })
-            .into()
-    }
-
-    fn input(&self, control: Control) -> View {
-        let c = self.colors();
-        let f = self.field(control);
-        let labels = row![
-            body(f.label),
-            body(f.unit).size(13).color(c.muted),
-            space::horizontal(),
-            bold(f.formatted).color(c.accent)
-        ]
-        .spacing(4)
-        .align_y(Center)
-        .height(22);
-        let scale = slider(f.range, f.value, move |v| Message::Change(control, v))
-            .step(f.step)
-            .height(24)
-            .style(move |_, status| c.slider(status));
-        self.outline(control, column![labels, scale])
     }
 
     fn inputs_panel(&self, pad: u16) -> View {
@@ -627,6 +387,7 @@ fn bold(value: impl Into<String>) -> text::Text<'static> {
 fn heading(label: &'static str) -> text::Text<'static> {
     bold(label).size(18).height(24).align_y(Center)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

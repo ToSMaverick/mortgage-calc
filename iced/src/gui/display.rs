@@ -9,6 +9,7 @@ pub fn portions(amounts: [f64; 5]) -> [u16; 5] {
         }
     })
 }
+
 pub fn usd(amount: f64) -> String {
     let mut value = format!("${amount:.2}");
     let mut end = value.len() - 3;
@@ -18,9 +19,11 @@ pub fn usd(amount: f64) -> String {
     }
     value
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn breakdown_uses_unrounded_amounts_and_skips_zero_segments() {
         assert_eq!(portions([0., 0.001, 0.003, 0., 0.]), [0, 2500, 7500, 0, 0]);
