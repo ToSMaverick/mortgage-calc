@@ -16,7 +16,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESKTOP_RUST_APPS=(egui iced dioxus gpui slint)
-DESKTOP_GO_APPS=(wails gio gogpu)
 DESKTOP_APPS=(egui iced dioxus gpui slint wails gio gogpu)
 ALL_APPS=(egui iced dioxus gpui slint wails gio gogpu bubbletea avalonia)
 BUILD_APPS=(egui iced dioxus gpui slint wails gio gogpu bubbletea)
@@ -97,14 +96,6 @@ is_rust_app() {
   return 1
 }
 
-is_desktop_app() {
-  local app="$1"
-  for a in "${DESKTOP_APPS[@]}"; do
-    [ "$a" = "$app" ] && return 0
-  done
-  return 1
-}
-
 terminate_pid() {
   local pid="$1"
   [ -z "$pid" ] && return 0
@@ -146,7 +137,7 @@ ensure_wails_frontend_dist() {
 }
 
 elapsed_ms() {
-  python3 -c 'import sys, time; print(f"{(float(sys.argv[2]) - float(sys.argv[1])) * 1000:.1f}")' "$1" "$2"
+  python3 -c 'import sys; print(f"{(float(sys.argv[2]) - float(sys.argv[1])) * 1000:.1f}")' "$1" "$2"
 }
 
 now_s() {
@@ -211,7 +202,7 @@ run_loc_section() {
   echo "Physical lines (\`wc -l\` semantics) across source files only; excludes \`node_modules\`, \`dist\`, \`target\`, \`bin\`, \`obj\`, lockfiles, generated Wails bindings/build artifacts, and CI/Helm files. Inline Rust \`#[cfg(test)]\` modules are separated into the Tests column."
   echo ""
   python3 - "$ROOT_DIR" "$FILTER_APP" <<'PY'
-import os, re, sys
+import re, sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
