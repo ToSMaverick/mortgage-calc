@@ -10,9 +10,11 @@ source link and attribution preserved.
 ## Local access
 
 Use authenticated `fj` from this checkout and select remote `Forgejo` explicitly.
-Place `-R Forgejo` *after* the subcommand (`issue` or `pr`), pass multiline
-bodies and comments via `--body-file`, and never commit or print credentials.
-Verify the target repository before writes.
+Place `-R Forgejo` *directly after* `issue` or `pr` (not after `edit`—for
+example, `fj pr edit -R Forgejo ...` fails with
+`error: unexpected argument '-R' found`).
+Check the body/comment matrix below before passing multiline text, and never
+commit or print credentials. Verify the target repository before writes.
 
 ```sh
 fj -H forgejo.michaelfischer.at repo view maverick/mortgage-calc
@@ -21,6 +23,8 @@ fj issue -R Forgejo view NUMBER
 fj issue -R Forgejo view NUMBER comments
 fj issue -R Forgejo create "Title" --body-file /path/to/body.md
 fj issue -R Forgejo comment NUMBER --body-file /path/to/comment.md
+fj issue -R Forgejo edit NUMBER body "$(cat /path/to/body.md)"
+fj issue -R Forgejo edit NUMBER comment IDX "$(cat /path/to/comment.md)"
 fj issue -R Forgejo edit NUMBER labels --add LABEL
 fj issue -R Forgejo close NUMBER
 ```
@@ -30,7 +34,25 @@ Pull requests:
 ```sh
 fj pr -R Forgejo search
 fj pr -R Forgejo create "Title" --base main --head BRANCH --body-file /path/to/body.md
+fj pr -R Forgejo comment NUMBER --body-file /path/to/comment.md
+fj pr -R Forgejo edit NUMBER body "$(cat /path/to/body.md)"
+fj pr -R Forgejo edit NUMBER comment IDX "$(cat /path/to/comment.md)"
 ```
+
+### Body and comment arguments
+
+Verified against `fj ... --help`:
+
+| Command | Body / comment input | Notes |
+| --- | --- | --- |
+| `fj issue -R Forgejo create` | `--body-file` or `--body` | Omitting both opens your editor |
+| `fj issue -R Forgejo comment` | `--body-file` or positional `[BODY]` | Omitting both opens your editor |
+| `fj pr -R Forgejo create` | `--body-file` or `--body` | Omitting both opens your editor |
+| `fj pr -R Forgejo comment` | `--body-file` or positional `[BODY]` | Omitting both opens your editor |
+| `fj pr -R Forgejo edit <PR> body` | Positional `"$(cat /path/to/body.md)"` | Rejects `--body-file`; omitting opens your editor |
+| `fj pr -R Forgejo edit <PR> comment <IDX>` | Positional `"$(cat /path/to/comment.md)"` | Rejects `--body-file`; `<IDX>` is 0-indexed; omitting opens your editor |
+| `fj issue -R Forgejo edit <ISSUE> body` | Positional `"$(cat /path/to/body.md)"` | Rejects `--body-file` |
+| `fj issue -R Forgejo edit <ISSUE> comment <IDX>` | Positional `"$(cat /path/to/comment.md)"` | Rejects `--body-file` |
 
 Check `fj ... --help` for any unlisted operation.
 
