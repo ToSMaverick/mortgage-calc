@@ -35,7 +35,6 @@ type model struct {
 	calculator    CalculatorService
 	payment       MortgagePayment
 	ltv           float64
-	loanAmount    float64
 	totalInterest float64
 	totalCost     float64
 	showAmort     bool
@@ -151,38 +150,46 @@ func (m *model) resizeTable() {
 	}
 }
 
+func finite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
 func (m *model) updateCalculations() {
-	propVal, propValErr := strconv.ParseFloat(m.inputs[0].Value(), 64)
-	downPay, downPayErr := strconv.ParseFloat(m.inputs[1].Value(), 64)
-	rate, rateErr := strconv.ParseFloat(m.inputs[2].Value(), 64)
-	term, termErr := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
-	tax, _ := strconv.ParseFloat(m.inputs[4].Value(), 64)
-	ins, _ := strconv.ParseFloat(m.inputs[5].Value(), 64)
-	pmi, _ := strconv.ParseFloat(m.inputs[6].Value(), 64)
-	hoa, _ := strconv.ParseFloat(m.inputs[7].Value(), 64)
+	m.payment = MortgagePayment{}
+	m.ltv, m.totalCost, m.totalInterest = 0, 0, 0
 
-	inputs := MortgageInputs{
-		PropertyValue:       propVal,
-		DownPayment:         downPay,
-		LoanAmount:          propVal - downPay,
-		InterestRate:        rate,
-		LoanTermYears:       uint32(term),
-		PropertyTaxAnnual:   tax,
-		HomeInsuranceAnnual: ins,
-		PmiRate:             pmi,
-		HoaMonthly:          hoa,
+	term, err := strconv.ParseUint(m.inputs[3].Value(), 10, 32)
+	if err != nil || term == 0 || term > math.MaxUint32/12 {
+		return
 	}
-
-	m.loanAmount = inputs.LoanAmount
-	m.payment = m.calculator.CalculatePayment(inputs)
-	m.ltv = m.calculator.CalculateLtv(propVal, inputs.LoanAmount)
-	m.totalCost = m.calculator.CalculateTotalCost(m.payment.PrincipalInterest, inputs.LoanTermYears)
-
-	m.totalInterest = 0
-	if propValErr == nil && downPayErr == nil && rateErr == nil && termErr == nil &&
-		downPay >= 0 && m.loanAmount > 0 && rate > 0 && term > 0 &&
-		m.totalCost > m.loanAmount && !math.IsInf(m.totalCost, 1) {
-		m.totalInterest = m.totalCost - m.loanAmount
+	inputs := MortgageInputs{LoanTermYears: uint32(term)}
+	for i, field := range []*float64{
+		&inputs.PropertyValue, &inputs.DownPayment, &inputs.InterestRate, nil,
+		&inputs.PropertyTaxAnnual, &inputs.HomeInsuranceAnnual, &inputs.PmiRate, &inputs.HoaMonthly,
+	} {
+		if field == nil {
+			continue // Loan Term is parsed as whole years above.
+		}
+		value, err := strconv.ParseFloat(m.inputs[i].Value(), 64)
+		if err != nil || value < 0 || !finite(value) {
+			return
+		}
+		*field = value
+	}
+	if inputs.PropertyValue == 0 || inputs.DownPayment > inputs.PropertyValue {
+		return
+	}
+	inputs.LoanAmount = inputs.PropertyValue - inputs.DownPayment
+	payment := m.calculator.CalculatePayment(inputs)
+	cost := m.calculator.CalculateTotalCost(payment.PrincipalInterest, inputs.LoanTermYears)
+	if !finite(payment.TotalMonthly) || !finite(cost) {
+		return
+	}
+	m.payment = payment
+	m.ltv = m.calculator.CalculateLtv(inputs.PropertyValue, inputs.LoanAmount)
+	m.totalCost = cost
+	if inputs.InterestRate > 0 && m.totalCost > inputs.LoanAmount {
+		m.totalInterest = m.totalCost - inputs.LoanAmount
 	}
 }
 
