@@ -3,7 +3,7 @@ mod cli;
 mod gui;
 mod models;
 
-use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext, Bounds, TaskExt, WindowBounds, WindowOptions, px, size};
 use gpui_component::{Root, Theme};
 
 fn main() {
