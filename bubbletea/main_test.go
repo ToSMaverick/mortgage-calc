@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -174,5 +175,57 @@ func TestViewAmortizationScheduleInvalidInputs(t *testing.T) {
 				t.Errorf("recovered table rows = %d, want 360", got)
 			}
 		})
+	}
+}
+
+func TestScheduleNegativeZero(t *testing.T) {
+	for _, rate := range []string{"0", "500", "1000"} {
+		for _, width := range []int{80, 49} {
+			m := initialModel()
+			m.width = width
+			m.inputs[2].SetValue(rate)
+			m.updateCalculations()
+			if strings.Contains(m.panels(), "-0.00") {
+				t.Errorf("%s%% at width %d: negative zero in panels", rate, width)
+			}
+			m = press(m, 'a')
+			rows := m.table.Rows()
+			if len(rows) != 360 {
+				t.Fatalf("%s%% at width %d: got %d rows", rate, width, len(rows))
+			}
+			for _, row := range rows {
+				if strings.Contains(strings.Join(row, " "), "-0.00") {
+					t.Errorf("%s%% at width %d: %v", rate, width, row)
+					break
+				}
+			}
+			want := "$0.00"
+			if width == 49 {
+				want = "0.00"
+			}
+			if got := rows[359][4]; rate == "0" && got != want {
+				t.Errorf("final balance = %q, want %q", got, want)
+			}
+		}
+	}
+}
+
+func TestPanelsNormalizeSubCentAmounts(t *testing.T) {
+	m := initialModel()
+	m.payment.PrincipalInterest = -4.44e-12
+	m.payment.TotalMonthly = -0.004
+	m.totalCost = math.Copysign(0, -1)
+	m.totalInterest = -0.005
+	checkMetrics(t, m.panels(), "$0.00", "$0.00", "$0.00", "80.0%", "$-0.01")
+}
+
+func TestFormatUSDNegativeZero(t *testing.T) {
+	for _, val := range []float64{-4.44e-12, -0.004, math.Copysign(0, -1)} {
+		if got := formatUSD(val, true); got != "0.00" {
+			t.Errorf("narrow amount for %g = %q, want 0.00", val, got)
+		}
+		if got := formatUSD(val, false); got != "$0.00" {
+			t.Errorf("standard amount for %g = %q, want $0.00", val, got)
+		}
 	}
 }

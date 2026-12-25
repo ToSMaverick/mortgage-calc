@@ -89,3 +89,39 @@ func TestGenerateAmortizationSchedule(t *testing.T) {
 	}
 	checkMoney(t, "final balance", rows[359].RemainingBalance, 0)
 }
+
+func TestScheduleZeroAmounts(t *testing.T) {
+	var calculator CalculatorService
+	for _, rate := range []float64{0, 500, 1000} {
+		t.Run(fmt.Sprintf("%g%%", rate), func(t *testing.T) {
+			rows := calculator.GenerateAmortizationSchedule(240000, rate, 30)
+			if len(rows) != 360 {
+				t.Fatalf("got %d payments, want 360", len(rows))
+			}
+			for _, row := range rows {
+				if math.Signbit(row.PrincipalPayment) || math.Signbit(row.RemainingBalance) {
+					t.Fatalf("negative principal or balance at %d: %+v", row.PaymentNumber, row)
+				}
+				if rate > 0 && row.PrincipalPayment != 0 {
+					t.Fatalf("principal at %d = %g, want zero", row.PaymentNumber, row.PrincipalPayment)
+				}
+			}
+			if rate == 0 && rows[359].RemainingBalance != 0 {
+				t.Errorf("final balance = %g, want zero", rows[359].RemainingBalance)
+			}
+		})
+	}
+}
+
+func TestNormalizeResidualZero(t *testing.T) {
+	for _, val := range []float64{-4.44e-12, math.Copysign(0, -1), 4.44e-12} {
+		if got := normalizeResidualZero(val); got != 0 || math.Signbit(got) {
+			t.Errorf("normalizeResidualZero(%g) = %g, want positive zero", val, got)
+		}
+	}
+	for _, val := range []float64{-0.004, -1e-9, 1e-9} {
+		if got := normalizeResidualZero(val); got != val {
+			t.Errorf("normalizeResidualZero(%g) = %g, want unchanged", val, got)
+		}
+	}
+}
