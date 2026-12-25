@@ -301,9 +301,9 @@ Wails production frontend rebuild (`vite build --mode production --outDir <tmp>`
 excluding Go relink): **1.67 s**. Interactive UI iteration uses `wails3 dev`
 (Vite HMR).
 
-Avalonia had the shortest cold build at **2.53 s**. Its publish used a warm NuGet cache and bundled the
-.NET runtime with managed assemblies. Self-contained single-file publishing
-lets the app run without a local .NET installation and avoids the extra native
+Avalonia had the shortest cold build at **2.53 s**. Its publish used a warm
+NuGet cache and bundled the .NET runtime with managed assemblies.
+Self-contained single-file publishing lets the app run without a local .NET installation and avoids the extra native
 compiler and linker requirements of NativeAOT. The measured startup includes
 the managed runtime. These timings do not predict NativeAOT performance.
 
@@ -311,7 +311,7 @@ The executable column alone understates Avalonia's distribution size.
 `libAvaloniaNative.dylib`, `libHarfBuzzSharp.dylib` and `libSkiaSharp.dylib`
 bring the 84.23 MiB host to **102.87 MiB**. A separate single-file publish
 with `--self-contained false` totals **26.62 MiB** with the same sidecars.
-Both omit debug symbols. Dioxus and Wails also rely on an installed component,
+Both totals exclude PDBs. Dioxus and Wails also rely on an installed component,
 macOS `WKWebView`, which contributes no bytes to their executable sizes.
 
 ### Live macOS Runtime Metrics
@@ -328,9 +328,10 @@ macOS `WKWebView`, which contributes no bytes to their executable sizes.
 | `gogpu` | 525.3 | 131.4 | 0.0 (0) | 131.4 | 0.00% / 0.00% |  |
 | `avalonia` | 2002.4 | 176.0 | 0.0 (0) | 176.0 | 0.66% / 0.66% |  |
 
-Avalonia had the slowest startup, opening its first window in **2002.4 ms** and settled at
-**176.0 MiB** RSS with **0.66%** idle CPU. The probe measures window
-appearance, so it cannot tell when controls first respond to input.
+Gio opened its first window fastest (**494.2 ms**). Avalonia took the longest
+(**2002.4 ms**) and settled at **176.0 MiB** RSS with **0.66%** idle CPU.
+The probe measures window appearance, so it cannot tell when controls first
+respond to input.
 
 WebKit helpers added **84.1 MiB** for Dioxus and **88.3 MiB** for Wails.
 Compare total RSS across frameworks. A three-second sample showing 0.00%
@@ -375,7 +376,7 @@ can miss occasional background work.
 | **Lowest UI LOC, web design fidelity & HMR iteration** | **`wails`** | Lowest UI LOC (419), direct CSS/Svelte authoring, native ARIA accessibility, interactive `wails3 dev` Vite HMR (`1.67 s` production Vite rebuild; `0.42 s` backend-only Go rebuild). |
 | **C# desktop UI with testable state** | **`avalonia`** | Compiled XAML bindings and observable view models in 644 UI LOC. Budget 102.87 MiB for the self-contained distribution. |
 | **Web-style ergonomics inside Rust** | **`dioxus`** | Smallest Rust UI (521 LOC), smallest desktop binary (6.77 MiB), familiar RSX + CSS workflow with zero RPC boilerplate. |
-| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | Only framework approved in 1 `sol-loop` round; clean `.slint` DSL separation, explicit AccessKit semantics, 105.7 MiB RSS, 0.00% idle CPU. |
+| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | One-round design alignment review, clean `.slint` DSL separation, explicit AccessKit semantics, 105.7 MiB RSS, 0.00% idle CPU. |
 | **Lowest memory footprint & IDE-grade GPU feel** | **`gpui`** | Lowest total RSS (89.0 MiB), native OpenType `tnum` font features, Tailwind-like Rust builder ergonomics — accept the 108.33 s cold release build. |
 | **Clean Elm architecture & fast cold Rust build** | **`iced`** | Fastest Rust cold build (37.68 s), second-lowest RSS (97.0 MiB), explicit `Message`/`update`/`view` loop — note missing AccessKit in this version. |
 | **Pragmatic tool / debug UIs in Rust** | **`egui`** | Straightforward immediate-mode code and AccessKit support, though custom inset chrome and keyboard locks took 3 review rounds. |
@@ -408,7 +409,7 @@ Only the terminal app falls outside the desktop design in
 ## Reproducing These Benchmarks
 
 After `mise run setup:wails-frontend`, run the following from the repository
-root. The first line installs the optional pinned SDK only for Avalonia.
+root. The first line sets up the optional SDK pinned by Avalonia.
 
 ```sh
 (cd avalonia && mise trust && mise install)
