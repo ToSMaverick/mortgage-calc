@@ -201,6 +201,16 @@ func (m *model) updateCalculations() {
 	}
 }
 
+func formatUSD(val float64, narrow bool) string {
+	if math.Abs(val) < 0.005 || (math.Signbit(val) && val == 0) {
+		val = 0
+	}
+	if narrow {
+		return fmt.Sprintf("%.2f", val)
+	}
+	return fmt.Sprintf("$%.2f", val)
+}
+
 func (m *model) updateTableData() {
 	inputs, _, _, ok := m.parseValidatedCalculation()
 	if !ok {
@@ -214,10 +224,7 @@ func (m *model) updateTableData() {
 		inputs.LoanTermYears,
 	)
 
-	format := "$%.2f"
-	if m.narrowSchedule() {
-		format = "%.2f"
-	}
+	narrow := m.narrowSchedule()
 	rows := make([]table.Row, len(schedule))
 	for i, e := range schedule {
 		if !finite(e.PaymentAmount) || !finite(e.PrincipalPayment) || !finite(e.InterestPayment) || !finite(e.RemainingBalance) {
@@ -226,10 +233,10 @@ func (m *model) updateTableData() {
 		}
 		rows[i] = table.Row{
 			fmt.Sprintf("%d", e.PaymentNumber),
-			fmt.Sprintf(format, e.PaymentAmount),
-			fmt.Sprintf(format, e.PrincipalPayment),
-			fmt.Sprintf(format, e.InterestPayment),
-			fmt.Sprintf(format, e.RemainingBalance),
+			formatUSD(e.PaymentAmount, narrow),
+			formatUSD(e.PrincipalPayment, narrow),
+			formatUSD(e.InterestPayment, narrow),
+			formatUSD(e.RemainingBalance, narrow),
 		}
 	}
 	m.table.SetRows(rows)
@@ -444,7 +451,7 @@ func (m model) panels() string {
 	amount := func(label, value string) string {
 		return label + strings.Repeat(" ", max(1, right-4-lipgloss.Width(label)-lipgloss.Width(value))) + value
 	}
-	money := func(label string, value float64) string { return amount(label, fmt.Sprintf("$%.2f", value)) }
+	money := func(label string, value float64) string { return amount(label, formatUSD(value, false)) }
 	results := []string{
 		headerStyle.Render("MONTHLY BREAKDOWN"),
 		logoStyle.Render(money("Total Monthly:", m.payment.TotalMonthly)),

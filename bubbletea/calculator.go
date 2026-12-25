@@ -47,6 +47,13 @@ func (s *CalculatorService) CalculatePrincipalAndInterest(loanAmount float64, in
 	return loanAmount * (numerator / denominator)
 }
 
+func normalizeResidualZero(val float64) float64 {
+	if math.Abs(val) < 1e-9 || val == 0 {
+		return 0
+	}
+	return val
+}
+
 func (s *CalculatorService) GenerateAmortizationSchedule(loanAmount float64, interestRate float64, termYears uint32) []AmortizationEntry {
 	totalPayments := termYears * 12
 	schedule := make([]AmortizationEntry, 0, totalPayments)
@@ -56,16 +63,16 @@ func (s *CalculatorService) GenerateAmortizationSchedule(loanAmount float64, int
 	remainingBalance := loanAmount
 
 	for i := uint32(1); i <= totalPayments; i++ {
-		interestPayment := remainingBalance * monthlyRate
-		principalPayment := monthlyPayment - interestPayment
+		interestPayment := normalizeResidualZero(remainingBalance * monthlyRate)
+		principalPayment := normalizeResidualZero(monthlyPayment - interestPayment)
 		remainingBalance -= principalPayment
 
 		entry := AmortizationEntry{
 			PaymentNumber:    i,
-			PaymentAmount:    monthlyPayment,
+			PaymentAmount:    normalizeResidualZero(monthlyPayment),
 			PrincipalPayment: principalPayment,
 			InterestPayment:  interestPayment,
-			RemainingBalance: remainingBalance,
+			RemainingBalance: normalizeResidualZero(remainingBalance),
 		}
 		if remainingBalance < 0.01 {
 			entry.RemainingBalance = 0
