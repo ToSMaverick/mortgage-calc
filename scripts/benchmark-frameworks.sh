@@ -187,6 +187,23 @@ print(f"{t1 - t0:.2f}")
 PY
 }
 
+# A PATH shim or runtime-only installation may exist without a usable SDK.
+DOTNET=""
+DOTNET_VERSION=""
+if [ "$SECTION" = env ] || [ "$SECTION" = all ] ||
+   { should_run_app avalonia && [[ "$SECTION" = build || "$SECTION" = runtime ]]; }; then
+  if DOTNET_VERSION="$(dotnet --version 2>/dev/null)"; then
+    DOTNET="$(command -v dotnet)"
+  elif [ -f "$ROOT_DIR/avalonia/mise.toml" ] &&
+       DOTNET_VERSION="$(MISE_AUTO_INSTALL=false mise exec -C "$ROOT_DIR/avalonia" -- dotnet --version 2>/dev/null)"; then
+    # Resolve once so mise does not change the working directory during publish.
+    DOTNET="$(MISE_AUTO_INSTALL=false mise exec -C "$ROOT_DIR/avalonia" -- which dotnet)"
+  else
+    DOTNET=""
+    DOTNET_VERSION=""
+  fi
+fi
+
 run_env_section() {
   echo "## Environment"
   echo ""
@@ -211,11 +228,7 @@ except Exception:
   node_ver="$(node --version 2>/dev/null || echo "N/A")"
   pnpm_ver="$(pnpm --version 2>/dev/null || echo "N/A")"
   swift_ver="$(swift --version 2>/dev/null | head -n 1 || echo "N/A")"
-  if command -v dotnet >/dev/null 2>&1; then
-    dotnet_ver="$(dotnet --version)"
-  else
-    dotnet_ver="Not installed"
-  fi
+  dotnet_ver="${DOTNET_VERSION:-N/A — no local .NET SDK}"
   if command -v shellcheck >/dev/null 2>&1; then
     shellcheck_ver="$(shellcheck --version | sed -n '2p')"
   else
@@ -351,7 +364,9 @@ def classify_and_count(app: str):
                 continue
             rel = p.relative_to(app_dir).as_posix()
             n = count_lines(p)
-            if rel.startswith("Models/"):
+            if rel.startswith("MortgageCalculator.Tests/"):
+                tests += n
+            elif rel.startswith("Models/"):
                 domain += n
             elif rel in ("Program.cs", "ViewLocator.cs", "App.axaml", "App.axaml.cs"):
                 entry += n
@@ -379,8 +394,10 @@ run_deps_section() {
   echo "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |"
 
   ensure_tmp_root
-  local rust_host
-  rust_host="$(rustc -vV | awk '/^host:/ {print $2}')"
+  local rust_host=""
+  if [ -z "$FILTER_APP" ] || is_rust_app "$FILTER_APP"; then
+    rust_host="$(rustc -vV | awk '/^host:/ {print $2}')"
+  fi
 
   for app in "${DESKTOP_RUST_APPS[@]}"; do
     should_run_app "$app" || continue
@@ -457,19 +474,18 @@ PY
   done
 
   if should_run_app "avalonia"; then
-    local av_counts
-    av_counts="$(python3 - "$ROOT_DIR/avalonia/MortgageCalculator.csproj" <<'PY'
-import re, sys
+    python3 - "$ROOT_DIR/avalonia/packages.lock.json" <<'PY'
+import json, sys
 from pathlib import Path
-xml = Path(sys.argv[1]).read_text(encoding="utf-8")
-refs = re.findall(r'<PackageReference\s+Include="([^"]+)"', xml)
-dev = sum(1 for r in refs if r == "Avalonia.Diagnostics")
-rt = len(refs) - dev
-print(f"{rt} {dev}")
+graphs = json.loads(Path(sys.argv[1]).read_text())["dependencies"]
+# RID sections repeat native assets. Count package IDs once across the app lock.
+direct = {name for graph in graphs.values() for name, pkg in graph.items() if pkg["type"] == "Direct"}
+packages = {name for graph in graphs.values() for name in graph}
+transitive = packages - direct
+direct.discard("Microsoft.NET.ILLink.Tasks")  # SDK-injected publish tooling
+dev = direct & {"Avalonia.Diagnostics"}
+print(f"| `avalonia` | NuGet (.NET) | {len(direct - dev)} | {len(dev)} | {len(transitive)} | {len(direct) + len(transitive)} | App lock across RIDs, excluding SDK linker and tests |")
 PY
-)"
-    read -r av_rt av_dev <<< "$av_counts"
-    echo "| \`avalonia\` | NuGet (.NET) | $av_rt | $av_dev | N/A | N/A | N/A — no local .NET SDK (\`Avalonia.Diagnostics\` is Debug-only) |"
   fi
   echo ""
 }
@@ -499,6 +515,7 @@ touch_ui_file() {
     wails)     printf "\n// bench touch\n" >> "$app_copy/main.go" ;;
     gio)       printf "\n// bench touch\n" >> "$app_copy/main.go" ;;
     gogpu)     printf "\n// bench touch\n" >> "$app_copy/ui.go" ;;
+    avalonia)  printf "\n// bench touch\n" >> "$app_copy/Views/MainWindow.axaml.cs" ;;
     bubbletea) printf "\n// bench touch\n" >> "$app_copy/main.go" ;;
   esac
 }
@@ -516,6 +533,40 @@ for t in d["packages"][0]["targets"]:
         break
 ')"
   echo "$target_dir/release/$bin_name"
+}
+
+publish_avalonia() {
+  local src="$TMP_ROOT/avalonia-src" rid
+  case "$(uname -sm)" in
+    "Darwin arm64") rid=osx-arm64 ;;
+    "Darwin x86_64") rid=osx-x64 ;;
+    *) echo "Avalonia benchmark requires macOS arm64 or x64" >&2; return 1 ;;
+  esac
+  local -a publish=("$DOTNET" publish MortgageCalculator.csproj -c Release -r "$rid"
+                    -p:PublishSingleFile=true --no-restore)
+  local -a standalone=("${publish[@]}" --self-contained true -o "$TMP_ROOT/standalone")
+  copy_app_for_build avalonia "$src"
+  # Restore all declared RIDs to match the committed lock, then publish for this host.
+  local cold inc
+  cold="$(time_cmd "$src" bash -c '"$1" restore MortgageCalculator.csproj --locked-mode && exec "$@"' _ "${standalone[@]}")"
+  [ "$1" = build ] || return 0
+
+  touch_ui_file avalonia "$src"
+  inc="$(time_cmd "$src" "${standalone[@]}")"
+  (cd "$src" && "${publish[@]}" --self-contained false -o "$TMP_ROOT/dependent" >/dev/null)
+  python3 - "$TMP_ROOT" "$cold" "$inc" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def payload(directory):
+    return sum(p.stat().st_size for p in directory.rglob("*") if p.is_file() and p.suffix != ".pdb")
+
+exe = (root / "standalone" / "MortgageCalculator").stat().st_size
+mib = 1024 ** 2
+print(f"| `avalonia` | {sys.argv[2]} | {sys.argv[3]} | {exe/mib:.2f} | {exe} | "
+      f"Self-contained executable {exe/mib:.2f} MiB, {payload(root / 'standalone')/mib:.2f} MiB with native libraries, "
+      f"framework-dependent payload {payload(root / 'dependent')/mib:.2f} MiB (excluding PDBs). Incremental includes single-file host repack |")
+PY
 }
 
 run_build_section() {
@@ -605,7 +656,11 @@ run_build_section() {
   done
 
   if should_run_app "avalonia"; then
-    echo "| \`avalonia\` | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |"
+    if [ -n "$DOTNET" ]; then
+      publish_avalonia build
+    else
+      echo "| \`avalonia\` | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |"
+    fi
   fi
   echo ""
   if [ -n "$wails_fe_build_s" ]; then
@@ -898,7 +953,14 @@ SWIFT
     echo "| \`bubbletea\` | N/A | N/A | 0.0 (0) | N/A | N/A | TUI app — no GUI window |"
   fi
   if should_run_app "avalonia"; then
-    echo "| \`avalonia\` | N/A | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |"
+    if [ -n "$DOTNET" ]; then
+      if [ ! -x "$TMP_ROOT/standalone/MortgageCalculator" ]; then
+        publish_avalonia runtime
+      fi
+      measure_app_runtime avalonia "$TMP_ROOT/standalone/MortgageCalculator"
+    else
+      echo "| \`avalonia\` | N/A | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |"
+    fi
   fi
   echo ""
 }

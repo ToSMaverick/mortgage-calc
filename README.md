@@ -21,26 +21,32 @@ This project is a port and expansion of the original [GitLab DevSecOps Rust Mort
 
 ## Framework Comparison Summary
 
-Measured on macOS 27.2.1 (Apple M4, 16 GiB) against application revision `8c290b5`. See the full
+Measured on macOS 27.2.1 (Apple M4, 16 GiB) against application revision `26a6578`. See the full
 [framework comparison and benchmark report](docs/framework-comparison.md) for
 readability, AI-agent ergonomics, `sol-loop` review findings, accessibility,
-and the `bubbletea`/`avalonia` appendix.
+and the Bubble Tea appendix.
 
 | Framework | UI LOC | Cold Build (s) | Binary (MiB) | First Win (ms) | Total RSS (MiB) | Best For |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **[Wails v3](./wails)** | 419 | 13.20 | 9.01 | 591.3 | 197.0\* | Lowest UI LOC, web fidelity & HMR |
-| **[Dioxus](./dioxus)** | 521 | 34.72 | 6.77 | 722.6 | 187.0\* | Compact Rust binary with CSS ergonomics |
-| **[Slint](./slint)** | 726 | 51.46 | 17.18 | 612.8 | 106.0 | Best AI ergonomics, a11y & declarative native UI |
-| **[GPUI](./gpui)** | 777 | 81.89 | 17.28 | 657.5 | 88.8 | Lowest RSS & native text/DPI |
-| **[Iced](./iced)** | 805 | 28.31 | 11.00 | 748.2 | 97.6 | Clean Elm loop & fast cold Rust build |
-| **[egui](./egui)** | 795 | 36.21 | 15.10 | 751.2 | 122.1 | Rapid tool/debug UIs in Rust |
-| **[Gio](./gio)** | 1,678 | 8.21 | 7.85 | 446.4 | 172.5 | Fast startup & small CGO Go graph |
-| **[GoGPU](./gogpu)** | 2,420 | 5.55 | 13.07 | 444.1 | 131.1 | Zero-CGO Go GPU, fastest build & startup |
+| **[Wails v3](./wails)** | 419 | 15.54 | 9.01 | 655.4 | 197.8\* | Lowest UI LOC, web fidelity & HMR |
+| **[Dioxus](./dioxus)** | 521 | 45.90 | 6.77 | 886.6 | 179.6\* | Compact Rust binary with CSS ergonomics |
+| **[AvaloniaUI](./avalonia)** | 644 | 2.53 | 84.23† | 2002.4 | 176.0 | C# MVVM and compiled XAML bindings |
+| **[Slint](./slint)** | 726 | 67.82 | 17.18 | 658.7 | 105.7 | Best AI ergonomics, a11y & declarative native UI |
+| **[GPUI](./gpui)** | 809 | 108.33 | 17.30 | 516.4 | 89.0 | Lowest RSS & native text/DPI |
+| **[Iced](./iced)** | 805 | 37.68 | 11.00 | 539.6 | 97.0 | Clean Elm loop & fast cold Rust build |
+| **[egui](./egui)** | 795 | 48.56 | 15.10 | 631.7 | 122.8 | Rapid tool/debug UIs in Rust |
+| **[Gio](./gio)** | 1,678 | 9.41 | 7.85 | 494.2 | 172.0 | Fastest startup & small CGO Go graph |
+| **[GoGPU](./gogpu)** | 2,420 | 6.10 | 13.07 | 525.3 | 131.4 | Zero-CGO Go GPU, smallest dependency graph |
 
-\* Includes 3 newly spawned macOS `com.apple.WebKit.*` XPC helper processes
-(`wails`: 87.9 MiB, `dioxus`: 85.0 MiB; independent rounding). Run `mise run bench`
-to reproduce these metrics without mutating the repository (optional; not part
-of `mise run check` or `mise run test`).
+† Avalonia's 84.23 MiB executable embeds .NET. The **102.87 MiB** distribution includes
+three native libraries. Self-contained publishing avoids the native compiler
+requirements of NativeAOT. The framework-dependent publish needs an installed
+runtime and totals **26.62 MiB**. Both totals exclude PDBs.
+
+\* Includes three new macOS WebKit helpers per app (88.3 MiB for Wails,
+84.1 MiB for Dioxus). Run `mise run bench` on an unlocked Mac after
+[setting up Avalonia](#net-version-avaloniaui) for the full comparison.
+Without a local SDK, the harness still reports Avalonia LOC and dependencies.
 
 ## Features
 
