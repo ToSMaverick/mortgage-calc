@@ -2,27 +2,25 @@
 
 This report evaluates all **Framework Implementations** in this repository from
 human, AI-agent, runtime, and platform/accessibility perspectives. Because all
-eight Rust and Go desktop apps implement the same
+nine Rust, Go and .NET desktop apps implement the same
 [Feature Parity Baseline](../GLOSSARY.md) and the same unified visual design
 ([design reference](design-reference.md),
 [ADR 0002](adr/0002-wails-visual-design-reference.md)), this repository provides
 an apples-to-apples comparison across declarative, reactive WebView, retained-mode
 GPU, Elm-architecture, and immediate-mode toolkits.
 
-Terminal (`bubbletea/`) and .NET (`avalonia/`) implementations are covered in
-the [Appendix](#appendix-bubble-tea-and-avalonia).
+The [appendix](#appendix-bubble-tea) covers the Bubble Tea terminal app.
 
 ## Test Environment & Methodology
 
-All quantitative numbers in this document were collected with a single
-non-mutating run of `mise run bench`
-([`scripts/benchmark-frameworks.sh`](../scripts/benchmark-frameworks.sh)).
+The benchmark tables come from one non-mutating run of `mise run bench`
+([harness](../scripts/benchmark-frameworks.sh)). Timings are single observations
+on this host. Review counts come from the linked PRs.
 
 | Field | Value |
 | :--- | :--- |
-| Date (UTC) | `2026-12-24T19:19:16Z` |
-| Application revision (`main`) | `8c290b556ca799d4fcef1eae82c745d4d5ebea69` |
-| Benchmark harness | [`scripts/benchmark-frameworks.sh`](../scripts/benchmark-frameworks.sh) (measured on PR #55) |
+| Date (UTC) | `2026-12-25T11:00:59Z` |
+| Commit SHA | `26a6578e675ccc6b6efb3ce91742dc0dab79bde4` |
 | OS | macOS 27.2.1 (build 26B131) |
 | Kernel | `Darwin 27.2.0 arm64` |
 | CPU | Apple M4 (10 cores) |
@@ -31,8 +29,8 @@ non-mutating run of `mise run bench`
 | Rust | `rustc 1.100.1 (20ddd0171 2026-11-25)` / `cargo 1.100.1 (3acc79c0c 2026-11-05)` |
 | Node / pnpm | `node v26.15.1` / `pnpm 12.30.1` |
 | Swift | `Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)` |
-| .NET SDK | Not installed |
-| shellcheck | Not installed |
+| .NET SDK | 10.0.405 |
+| shellcheck | version: 0.12.0 |
 
 ### How each metric is measured
 
@@ -41,7 +39,8 @@ non-mutating run of `mise run bench`
   generated Wails bindings/build artifacts, CI files, and Helm charts. Inline
   Rust `#[cfg(test)]` modules and standalone `#[test]` functions (such as
   `dioxus/src/display.rs`) are split into the **Tests** column so UI and
-  domain counts reflect production code.
+  domain counts reflect production code. Avalonia counts C# and AXAML under
+  `MortgageCalculator.Tests/` as tests and includes view models in UI & Styling.
 - **Dependencies:**
   - Rust apps report direct runtime/build dependencies plus the macOS host
     resolved graph from `cargo metadata --locked --filter-platform aarch64-apple-darwin`.
@@ -51,9 +50,10 @@ non-mutating run of `mise run bench`
   - Wails reports Go modules and `wails/frontend` pnpm packages separately
     (`pnpm-lock.yaml` top-level `packages:`). Svelte compiles to static JS/CSS
     embedded via `//go:embed all:frontend/dist` at build time.
-  - Avalonia counts `<PackageReference>` items in
-    [`avalonia/MortgageCalculator.csproj`](../avalonia/MortgageCalculator.csproj);
-    transitive counts require the .NET SDK.
+  - Avalonia counts unique package IDs across runtime identifiers (RIDs) in
+    [the app lockfile](../avalonia/packages.lock.json). Four direct references
+    and 20 transitive packages remain after excluding the SDK-injected
+    `Microsoft.NET.ILLink.Tasks`. The test project has its own lockfile.
 - **Build times & binary sizes:** Every build runs inside an isolated temporary
   directory deleted on exit (`trap cleanup EXIT`, with `INT`/`TERM` exiting
   `130`/`143`), leaving `git status --short` unchanged. Each timed command runs
@@ -70,6 +70,14 @@ non-mutating run of `mise run bench`
   separately without mutating `wails/frontend/dist`. Wails embeds ~436 KiB of
   static assets in `dist/` (dominated by an unused starter `Inter-Medium.ttf`
   at 308 KiB copied from `public/`; the Vite JS/CSS/HTML bundle is ~87 KiB raw).
+- **Avalonia publish.** The cold timer includes a locked restore of
+  `MortgageCalculator.csproj` with a warm NuGet cache and a Release publish.
+  Restore uses all declared RIDs to match the lockfile. Only publish selects
+  the host (`osx-arm64` here, `osx-x64` on Intel) using
+  `dotnet publish -c Release -r <rid> --self-contained true -p:PublishSingleFile=true --no-restore`.
+  The incremental timer includes repacking the host after appending a comment
+  to the temporary copy of `Views/MainWindow.axaml.cs`. The Swift probe launches
+  that self-contained executable directly.
 - **Live macOS runtime metrics:** Measured sequentially on an unlocked, quiet
   desktop from the release binaries:
   - **First Window (ms):** A compiled Swift probe records `t0` immediately
@@ -87,8 +95,7 @@ non-mutating run of `mise run bench`
     **Limitation:** this relies on a quiet desktop — unrelated Safari or
     WebView activity starting during a WebView app's ~6 s measurement window
     would be misattributed to that app. Independent rounding to 0.1 MiB means
-    `Main + Helpers` can differ by `0.1` from `Total` (e.g., `dioxus` and
-    `wails` below).
+    `Main + Helpers` can differ by `0.1` from `Total`.
   - **Idle CPU (%):** Delta CPU time over a 3.0 s idle window divided by wall
     duration. Reported as `main / total` (including attributed WebKit helpers
     for `wails` and `dioxus`).
@@ -101,16 +108,21 @@ non-mutating run of `mise run bench`
 
 | Framework | Lang / Paradigm | UI LOC | Cold Build (s) | Inc. Build (s) | Binary (MiB) | First Win (ms) | Total RSS (MiB) | PR Rounds | Best For |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| **[`wails`](../wails)** | Go + Svelte 5 / WebView | 419 | 13.20 | 0.37\* | 9.01 | 591.3 | 197.0 | 2 | Lowest UI LOC, web design fidelity & `wails3 dev` HMR |
-| **[`dioxus`](../dioxus)** | Rust + RSX/CSS / WebView | 521 | 34.72 | 0.93 | 6.77 | 722.6 | 187.0 | 2 | Smallest desktop binary with CSS ergonomics in Rust |
-| **[`slint`](../slint)** | Rust + DSL / Native GPU | 726 | 51.46 | 3.43 | 17.18 | 612.8 | 106.0 | 1 | Best agent ergonomics, a11y & declarative native UI |
-| **[`gpui`](../gpui)** | Rust + Builder / GPU | 777 | 81.89 | 1.55 | 17.28 | 657.5 | 88.8 | 2 | Lowest RSS, native text/DPI & IDE-grade GPU UI |
-| **[`iced`](../iced)** | Rust + Elm / GPU | 805 | 28.31 | 1.73 | 11.00 | 748.2 | 97.6 | 2 | Predictable state architecture & fastest cold Rust build |
-| **[`egui`](../egui)** | Rust + Immediate / GPU | 795 | 36.21 | 1.14 | 15.10 | 751.2 | 122.1 | 3 | Rapid debug/tool UIs & straightforward Rust hacking |
-| **[`gio`](../gio)** | Go + Immediate / CGO GPU | 1,678 | 8.21 | 0.40 | 7.85 | 446.4 | 172.5 | 2 | Fast startup & lean Go GPU dependency graph |
-| **[`gogpu`](../gogpu)** | Go + Retained / Pure Go GPU | 2,420 | 5.55 | 0.33 | 13.07 | 444.1 | 131.1 | 2 | Zero-CGO Go GPU, fastest cold build & startup |
+| **[`wails`](../wails)** | Go + Svelte 5 / WebView | 419 | 15.54 | 0.42\* | 9.01 | 655.4 | 197.8 | 2 | Lowest UI LOC, web design fidelity & `wails3 dev` HMR |
+| **[`dioxus`](../dioxus)** | Rust + RSX/CSS / WebView | 521 | 45.90 | 1.43 | 6.77 | 886.6 | 179.6 | 2 | Smallest desktop binary with CSS ergonomics in Rust |
+| **[`avalonia`](../avalonia)** | C# / XAML + MVVM | 644 | 2.53 | 1.31 | 84.23† | 2002.4 | 176.0 | 2 | Compiled bindings and testable .NET view models |
+| **[`slint`](../slint)** | Rust + DSL / Native GPU | 726 | 67.82 | 4.27 | 17.18 | 658.7 | 105.7 | 1 | Best agent ergonomics, a11y & declarative native UI |
+| **[`gpui`](../gpui)** | Rust + Builder / GPU | 809 | 108.33 | 1.96 | 17.30 | 516.4 | 89.0 | 2 | Lowest RSS, native text/DPI & IDE-grade GPU UI |
+| **[`iced`](../iced)** | Rust + Elm / GPU | 805 | 37.68 | 2.25 | 11.00 | 539.6 | 97.0 | 2 | Predictable state architecture & fastest cold Rust build |
+| **[`egui`](../egui)** | Rust + Immediate / GPU | 795 | 48.56 | 1.32 | 15.10 | 631.7 | 122.8 | 3 | Rapid debug/tool UIs & straightforward Rust hacking |
+| **[`gio`](../gio)** | Go + Immediate / CGO GPU | 1,678 | 9.41 | 0.43 | 7.85 | 494.2 | 172.0 | 2 | Fastest startup & lean Go GPU dependency graph |
+| **[`gogpu`](../gogpu)** | Go + Retained / Pure Go GPU | 2,420 | 6.10 | 0.38 | 13.07 | 525.3 | 131.4 | 2 | Zero-CGO Go GPU, smallest dependency graph |
 
-\* Wails `0.37 s` is a backend-only Go `main.go` incremental rebuild reusing prebuilt `frontend/dist`; a production Svelte/Vite frontend rebuild (`vite build --mode production`) adds `0.88 s` before Go relinking.
+† Avalonia's 84.23 MiB executable embeds .NET. The **102.87 MiB** distribution includes
+three native libraries. The framework-dependent publish needs an installed
+runtime and totals **26.62 MiB**. Both totals exclude PDBs.
+
+\* Wails `0.42 s` is a backend-only Go `main.go` incremental rebuild reusing prebuilt `frontend/dist`; a production Svelte/Vite frontend rebuild (`vite build --mode production`) adds `1.67 s` before Go relinking.
 
 ---
 
@@ -123,16 +135,15 @@ non-mutating run of `mise run bench`
 | `egui` | 171 | 795 | 258 | 47 | 1,271 | 65.0% |
 | `iced` | 171 | 805 | 256 | 81 | 1,313 | 65.3% |
 | `dioxus` | 171 | 521 | 222 | 34 | 948 | 57.0% |
-| `gpui` | 132 | 777 | 134 | 126 | 1,169 | 74.5% |
+| `gpui` | 132 | 809 | 134 | 126 | 1,201 | 75.3% |
 | `slint` | 171 | 726 | 225 | 97 | 1,219 | 64.7% |
 | `wails` | 115 | 419 | 46 | 91 | 671 | 72.2% |
 | `gio` | 115 | 1,678 | 0 | 329 | 2,122 | 93.6% |
 | `gogpu` | 138 | 2,420 | 0 | 759 | 3,317 | 94.6% |
-| `bubbletea` | 115 | 534 | 0 | 451 | 1,100 | 82.3% |
-| `avalonia` | 129 | 269 | 121 | 0 | 519 | 51.8% |
+| `avalonia` | 132 | 644 | 123 | 118 | 1,017 | 71.6% |
 
 > **Key takeaway:** Identical mortgage math requires **115–171 LOC** in every
-> language, yet UI & Styling spans a **5.8× range** across the eight desktop
+> language, yet UI & Styling spans a **5.8× range** across the nine desktop
 > apps — from **419 LOC** (`wails`) to **2,420 LOC** (`gogpu`).
 
 ### Paradigm Comparison & "Design Diff" Cost
@@ -140,6 +151,7 @@ non-mutating run of `mise run bench`
 | Paradigm | Implementations | Typical Design Diff (token, spacing, or row) | Signal-to-Noise & Separation of Concerns |
 | :--- | :--- | :--- | :--- |
 | **Declarative Web / DSL** | `wails` (Svelte 5 + CSS), `dioxus` (RSX + CSS), `slint` (`.slint`) | **Lowest.** Change one CSS custom property or `.slint` palette entry; layout, flex ratios, sticky headers, and states stay localized in markup/styles. | **High.** Visual design lives cleanly separate from Go/Rust calculation code (`App.svelte` / `app.css`, `style.css`, `mortgage_calculator.slint`). Wails adds an async RPC boundary (`CalculatorService` promises in `$effect`), whereas Dioxus and Slint call domain logic synchronously in-process. |
+| **XAML / MVVM** | `avalonia` | **Low for colors and spacing.** Edit the theme resources in `Palette.axaml` or selectors in `Controls.axaml`. A new input also needs a view-model property and a binding. | **High.** Compiled bindings connect `MainWindow.axaml` to C# state. Converters and window events live in code-behind, so tracing a display change can involve three files. |
 | **Retained / Elm / Builder** | `gpui` (`gpui-component`), `iced` (Elm `Message` + `update` + `view`), `gogpu` (`gogpu/ui` Signals + custom painters) | **Low–Medium.** Palette tokens live cleanly in `style.rs` / `theme.go`. Adding a breakdown row updates the data array and row builder; styling custom widgets ranges from concise (`gpui`, `iced` `Style` closures) to verbose (`gogpu` `painters.go`, 1,140 LOC). | **High in `iced`/`gpui`; verbose in `gogpu`.** Iced's Elm loop (`src/gui.rs` + `controls.rs` + `display.rs` + `style.rs`) makes every state transition explicit. GPUI chains Tailwind-like builders cleanly via `gpui-component`. GoGPU cleanly separates `theme.go`, `format.go`, `ui.go`, and `painters.go`, but its v0.1 toolkit requires hand-authoring painters for sliders, switches, bars, cards, and table overlays. |
 | **Immediate Mode** | `egui`, `gio` | **Medium–High.** Palette edits are still one-file (`style.rs` / `theme.go`), but layout geometry, hitboxes, focus rings, clipping rectangles, and custom widgets are intertwined with per-frame draw calls. | **Moderate in `egui`; low in `gio`.** `egui` keeps total UI at 795 LOC because built-in widgets cover much of the layout, though custom painting (`StartDrag`, painted chevron, focus locks) still concentrates inside the 620-line `gui.rs`. `gio` reaches 1,678 UI LOC (`main.go` 831 + `controls.go` 599) because achieving reference-quality sliders, pill switches, buttons, and table headers requires manual `clip.Rect`/`paint.FillShape` operations. |
 
@@ -152,10 +164,14 @@ non-mutating run of `mise run bench`
 - **Dioxus** achieves the smallest Rust UI (**521 LOC**) by pairing RSX
   components with plain CSS (`style.css`, 173 LOC), avoiding RPC boilerplate
   while keeping WebKit's layout engine.
+- **Avalonia** uses 644 UI lines. For example, the view model derives Loan
+  Amount from Property Value and Down Payment. The view binds that value to
+  the currency converter in `MainWindow.axaml.cs`. CommunityToolkit generates
+  observable properties, leaving the update logic in `MainWindowViewModel.cs`.
 - **Slint** keeps all UI geometry, theme switching, keyboard handling, and
   accessibility roles declarative in one 563-line `.slint` file, leaving only
   140 non-test lines of Rust glue in `src/main.rs`.
-- **GPUI** reads much like Tailwind CSS in Rust (`gpui/src/gui.rs`, 515 LOC),
+- **GPUI** reads much like Tailwind CSS in Rust (`gpui/src/gui.rs`, 520 LOC),
   though `field.rs` (137 LOC) encapsulates slider state and keyboard focus.
 - **GoGPU** carries the largest UI + test footprint (2,420 UI LOC + 759 test
   LOC). Because `gogpu/ui` v0.1.59 lacks themeable internals for every control,
@@ -168,7 +184,7 @@ non-mutating run of `mise run bench`
 ## 2. Agent / AI Ergonomics
 
 Grounded in repository commit history and actual `sol-loop` review transcripts
-across Forgejo PRs `#23`, `#36`–`#46`, `#50`, `#51`, `#53`, and `#54`.
+across Forgejo PRs `#23`, `#36`–`#46`, `#50`, `#51`, `#53`, `#54`, and `#63`.
 
 ### Web-to-Native Portability
 
@@ -183,6 +199,10 @@ defined in CSS/HTML/SVG) varied dramatically by toolkit:
   cleanly onto properties/states and supports explicit `accessible-*`
   attributes. GPUI's utility-method builder syntax mirrors Flexbox and Tailwind
   closely, reducing mental translation cost for agents.
+- **Avalonia XAML.** Theme dictionaries map the reference colors to dynamic
+  resources. Grid star widths express payment shares. The compact layout uses
+  a window class set in C#, so agents need to trace the width threshold from
+  code-behind into the AXAML selectors.
 - **Custom widget & canvas translation (`iced`, `egui`, `gio`, `gogpu`):**
   Toolkits without CSS layout require manual implementations of proportional
   bars, custom thumb-and-ring sliders, pill switches, 3 px offset focus rings,
@@ -206,6 +226,7 @@ found:
 | [#45](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/45) | `slint` | 1 | **Zero blocking defects.** Approved in 1 round (only minor declined nits: trailing space in empty-unit `accessible-label`, `visible-height` vs. `height` for non-default styles). |
 | [#46](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/46) | `gio` | 2 | Clipped 3 dp focus rings (fixed by popping `clip.Rect` before `drawFocusRing`); clipped inner `dragRect` prevented full-thumb dragging at Min/Max; unused `gesture.Hover` fields; contrast helpers moved to `ui_test.go`. |
 | [#54](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/54) | `gogpu` | 2 | `app.Window.HandleEvent` passed untranslated window-space pointer coords during slider capture (fixed via coordinate-translating wrapper); layout cache invalidation; scroll clamping; rounded pill endcaps on Metal; `datatable` v0.1.59 lacked configurable scrollbar painter / header divider color (worked around with padding & row-0 overlay). |
+| [#63](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/63) | `avalonia` | 2 | For #58, GPT 6.3 Astra (medium) implemented the changes. Gemini Neon (high) caught three packaging issues in round 1. Single-file publishing implicitly locked one RID until the project declared `RuntimeIdentifiers`. Debug-only `Avalonia.Diagnostics` broke locked Release restore, and `mise run test` allowed unlocked restore. Odd schedule rows also needed `Background="Transparent"` on the `ContentPresenter` for hover hit-testing. Round 2 approved all four fixes. |
 
 The two most frequent cross-framework bugs — **macOS inset title-bar dragging**
 (`wails`, `egui`, `dioxus`, `gpui`) and **negative-zero `$-0.00` currency
@@ -215,14 +236,11 @@ checklist in [`docs/design-reference.md`](design-reference.md) via
 
 ### Compiler Feedback & Headless Testability
 
-- **Fastest edit-verify loop:** Native Go apps rebuild incrementally in
-  **0.33–0.40 s** (`gogpu` 0.33 s, `gio` 0.40 s). Wails splits cleanly into
-  three loops: interactive UI edits via **`wails3 dev` (Vite HMR)**,
-  **backend-only Go rebuilds** (**0.37 s** reusing `frontend/dist`), and
-  **production frontend rebuilds** (`vite build --mode production` **0.88 s**,
-  excluding Go relinking of embedded `dist/`). Rust apps rebuild incrementally in **0.93–3.43 s**
-  (`dioxus` 0.93 s, `egui` 1.14 s, `gpui` 1.55 s, `iced` 1.73 s, `slint`
-  3.43 s because `.slint` compilation triggers Rust re-codegeneration).
+- **Edit and verify.** Incremental Go builds took 0.38 s for GoGPU and
+  0.43 s for Gio. Wails supports Vite HMR during development. Its production
+  frontend rebuild took 1.67 s before Go relinking. Rust rebuilds ranged from
+  1.32 to 4.27 s. Avalonia's 1.31 s includes single-file packaging, which
+  developers can skip while testing view-model changes.
 - **Strongest compile-time safety:** `slint` and `iced` catch missing bindings,
   invalid state transitions, and mismatched types before opening a window.
   `gpui` enforces strict ownership/context lifetimes, though its `font-kit`
@@ -235,7 +253,10 @@ checklist in [`docs/design-reference.md`](design-reference.md) via
     and WCAG contrast ratios directly in `ui_test.go` (238 LOC).
   - `gpui` includes a dedicated AppKit main-thread executable test
     (`tests/macos_text.rs`, `harness = false`) verifying glyph rendering.
-  - Pure visual fidelity across all 8 apps still required live macOS window
+  - `avalonia` uses xUnit to check Down Payment clamping, schedule length and
+    theme notifications without launching a window. These tests cannot detect
+    pointer hit-testing gaps in the row template.
+  - Visual fidelity across the nine apps requires live macOS window
     captures and manual inspection; `CGEventPost` synthetic clicks can fail in
     headless/unprivileged agent shells (observed in PR #54).
 
@@ -256,8 +277,7 @@ checklist in [`docs/design-reference.md`](design-reference.md) via
 | `wails` (frontend) | pnpm / npm | 1 | 10 | 109 | 120 | `pnpm-lock.yaml` packages (build-time; Svelte compiles to static JS/CSS) |
 | `gio` | Go modules | 1 | 0 | 21 | 22 | Uses CGO on macOS for AppKit/Metal/GL |
 | `gogpu` | Go modules | 3 | 0 | 13 | 16 | Pure Go (`CGO_ENABLED=0` via `goffi`) |
-| `bubbletea` | Go modules | 3 | 0 | 27 | 30 | Pure Go TUI (zero CGO) |
-| `avalonia` | NuGet (.NET) | 6 | 1 | N/A | N/A | N/A — no local .NET SDK (`Avalonia.Diagnostics` is Debug-only) |
+| `avalonia` | NuGet (.NET) | 4 | 0 | 20 | 24 | App lock across RIDs, excluding SDK linker and tests |
 
 Go's native GPU stacks (`gogpu`: 16 modules, `gio`: 22 modules) carry roughly an
 **order of magnitude fewer** resolved dependencies than Rust desktop stacks
@@ -267,64 +287,54 @@ Go's native GPU stacks (`gogpu`: 16 modules, `gio`: 22 modules) carry roughly an
 
 | Framework | Cold Release (s) | Incremental (s) | Binary Size (MiB) | Binary Size (Bytes) | Notes |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| `egui` | 36.21 | 1.14 | 15.10 | 15,835,840 | Includes CLI mode |
-| `iced` | 28.31 | 1.73 | 11.00 | 11,533,568 | Includes CLI mode |
-| `dioxus` | 34.72 | 0.93 | 6.77 | 7,094,080 | Links system macOS `WKWebView` (not bundled) |
-| `gpui` | 81.89 | 1.55 | 17.28 | 18,118,448 | Includes CLI mode |
-| `slint` | 51.46 | 3.43 | 17.18 | 18,016,112 | Includes CLI mode |
-| `wails` | 13.20 | 0.37 | 9.01 | 9,450,786 | `-tags production`; backend-only `main.go` inc; embeds `dist/` (~436 KiB); system `WKWebView` |
-| `gio` | 8.21 | 0.40 | 7.85 | 8,232,370 | Uses CGO on macOS for AppKit/Metal |
-| `gogpu` | 5.55 | 0.33 | 13.07 | 13,707,874 | Pure Go (`CGO_ENABLED=0`) |
-| `bubbletea` | 2.76 | 0.15 | 4.33 | 4,543,346 | Pure Go TUI (`CGO_ENABLED=0`) |
-| `avalonia` | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |
+| `egui` | 48.56 | 1.32 | 15.10 | 15,835,840 | Includes CLI mode |
+| `iced` | 37.68 | 2.25 | 11.00 | 11,533,568 | Includes CLI mode |
+| `dioxus` | 45.90 | 1.43 | 6.77 | 7,094,080 | Links system macOS `WKWebView` (not bundled) |
+| `gpui` | 108.33 | 1.96 | 17.30 | 18,141,680 | Includes CLI mode |
+| `slint` | 67.82 | 4.27 | 17.18 | 18,016,112 | Includes CLI mode |
+| `wails` | 15.54 | 0.42 | 9.01 | 9,450,786 | `-tags production`; backend-only `main.go` inc; embeds `dist/` (~436 KiB); system `WKWebView` |
+| `gio` | 9.41 | 0.43 | 7.85 | 8,232,370 | Uses CGO on macOS for AppKit/Metal |
+| `gogpu` | 6.10 | 0.38 | 13.07 | 13,707,874 | Pure Go (`CGO_ENABLED=0`) |
+| `avalonia` | 2.53 | 1.31 | 84.23 | 88,317,859 | Self-contained executable 84.23 MiB, 102.87 MiB with native libraries, framework-dependent payload 26.62 MiB (excluding PDBs). Incremental includes single-file host repack |
 
 Wails production frontend rebuild (`vite build --mode production --outDir <tmp>`,
-excluding Go relink): **0.88 s**. Interactive UI iteration uses `wails3 dev`
+excluding Go relink): **1.67 s**. Interactive UI iteration uses `wails3 dev`
 (Vite HMR).
 
-Observations:
-- **Cold compilation:** `gogpu` (**5.55 s**) is **14.8× faster** to cold-build
-  in release mode than `gpui` (**81.89 s**) and **5.1× faster** than the
-  fastest Rust app (`iced`, **28.31 s**).
-- **Production flag impact on Wails:** Building Wails with `-tags production`
-  (matching `wails/build/darwin/Taskfile.yml`) trims dev logging, DevTools, and
-  dev-server support, producing a **9.01 MiB** binary (compared with 10.90 MiB
-  when omitted).
-- **Binary size caveat:** `dioxus` (6.77 MiB) and `wails` (9.01 MiB) appear
-  compact on disk only because both rely on the operating system's preinstalled
-  `WKWebView` runtime rather than bundling a renderer/browser engine.
+Avalonia had the shortest cold build at **2.53 s**. Its publish used a warm NuGet cache and bundled the
+.NET runtime with managed assemblies. Self-contained single-file publishing
+lets the app run without a local .NET installation and avoids the extra native
+compiler and linker requirements of NativeAOT. The measured startup includes
+the managed runtime. These timings do not predict NativeAOT performance.
+
+The executable column alone understates Avalonia's distribution size.
+`libAvaloniaNative.dylib`, `libHarfBuzzSharp.dylib` and `libSkiaSharp.dylib`
+bring the 84.23 MiB host to **102.87 MiB**. A separate single-file publish
+with `--self-contained false` totals **26.62 MiB** with the same sidecars.
+Both omit debug symbols. Dioxus and Wails also rely on an installed component,
+macOS `WKWebView`, which contributes no bytes to their executable sizes.
 
 ### Live macOS Runtime Metrics
 
 | Framework | First Window (ms) | Main RSS (MiB) | WebKit Helper RSS (MiB, count) | Total RSS (MiB) | Idle CPU (main / total) | Notes |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `egui` | 751.2 | 122.1 | 0.0 (0) | 122.1 | 0.00% / 0.00% |  |
-| `iced` | 748.2 | 97.6 | 0.0 (0) | 97.6 | 0.00% / 0.00% |  |
-| `dioxus` | 722.6 | 102.1 | 85.0 (3) | 187.0 | 0.33% / 0.99% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
-| `gpui` | 657.5 | 88.8 | 0.0 (0) | 88.8 | 0.00% / 0.00% |  |
-| `slint` | 612.8 | 106.0 | 0.0 (0) | 106.0 | 0.00% / 0.00% |  |
-| `wails` | 591.3 | 109.0 | 87.9 (3) | 197.0 | 0.00% / 0.00% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
-| `gio` | 446.4 | 172.5 | 0.0 (0) | 172.5 | 0.00% / 0.00% |  |
-| `gogpu` | 444.1 | 131.1 | 0.0 (0) | 131.1 | 0.00% / 0.00% |  |
-| `bubbletea` | N/A | N/A | 0.0 (0) | N/A | N/A | TUI app — no GUI window |
-| `avalonia` | N/A | N/A | N/A | N/A | N/A | N/A — no local .NET SDK |
+| `egui` | 631.7 | 122.8 | 0.0 (0) | 122.8 | 0.00% / 0.00% |  |
+| `iced` | 539.6 | 97.0 | 0.0 (0) | 97.0 | 0.00% / 0.00% |  |
+| `dioxus` | 886.6 | 95.5 | 84.1 (3) | 179.6 | 0.33% / 0.33% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
+| `gpui` | 516.4 | 89.0 | 0.0 (0) | 89.0 | 0.00% / 0.00% |  |
+| `slint` | 658.7 | 105.7 | 0.0 (0) | 105.7 | 0.00% / 0.00% |  |
+| `wails` | 655.4 | 109.5 | 88.3 (3) | 197.8 | 0.00% / 0.33% | Includes newly spawned `com.apple.WebKit.*` XPC helpers |
+| `gio` | 494.2 | 172.0 | 0.0 (0) | 172.0 | 0.33% / 0.33% |  |
+| `gogpu` | 525.3 | 131.4 | 0.0 (0) | 131.4 | 0.00% / 0.00% |  |
+| `avalonia` | 2002.4 | 176.0 | 0.0 (0) | 176.0 | 0.66% / 0.66% |  |
 
-Key runtime findings:
-- **Hidden WebView memory cost:** Looking only at the main PID makes `dioxus`
-  (102.1 MiB) and `wails` (109.0 MiB) look competitive with native GPU apps.
-  Including the **3 newly spawned `com.apple.WebKit.*` XPC helpers** raises
-  total RSS to **187.0 MiB** (`dioxus`) and **197.0 MiB** (`wails`) — roughly
-  **2.1×–2.2×** `gpui` (**88.8 MiB**) and **1.9×–2.0×** `iced` (**97.6 MiB**).
-- **Idle CPU:** Every native GPU app and production `wails` measured **0.00%**
-  CPU over the 3-second idle window; `dioxus` measured **0.33%** main /
-  **0.99%** total (helpers included).
-- **Startup latency:** Pure-Go/CGO Go GPU apps opened windows fastest (`gogpu`
-  **444.1 ms**, `gio` **446.4 ms**), followed by `wails` (**591.3 ms**),
-  `slint` (**612.8 ms**), `gpui` (**657.5 ms**), `dioxus` (**722.6 ms**),
-  `iced` (**748.2 ms**), and `egui` (**751.2 ms**).
-- **Gio RSS surprise:** `gio` used **172.5 MiB** despite a 7.85 MiB binary —
-  higher than every other native GPU app (`gpui` 88.8, `iced` 97.6, `slint`
-  106.0, `egui` 122.1, `gogpu` 131.1).
+Avalonia had the slowest startup, opening its first window in **2002.4 ms** and settled at
+**176.0 MiB** RSS with **0.66%** idle CPU. The probe measures window
+appearance, so it cannot tell when controls first respond to input.
+
+WebKit helpers added **84.1 MiB** for Dioxus and **88.3 MiB** for Wails.
+Compare total RSS across frameworks. A three-second sample showing 0.00%
+can miss occasional background work.
 
 ---
 
@@ -340,6 +350,7 @@ Key runtime findings:
 | **`iced`** | Standard native title bar | `dark-light` crate at launch | `Helvetica Neue` on macOS | **Weakest in Rust.** No `accesskit` crate in Iced 0.14's `Cargo.lock` here | Pure Rust `wgpu`/`tiny-skia` + winit |
 | **`gio`** | Standard native title bar | `defaults read -g AppleInterfaceStyle` | Bundled/system shaping (`go-text/typesetting`) | **Minimal.** No explicit accessibility annotations in `gio/*.go` | **Uses CGO** on macOS (AppKit/Metal/GL); X11/Wayland/Vulkan libs on Linux |
 | **`gogpu`** | Standard native title bar | `defaults read -g AppleInterfaceStyle` | Pure-Go vector/SDF font shaping | **Partial / evolving.** `github.com/gogpu/ui/a11y` implemented on `themeSwitchWidget` (`RoleSwitch`, labels, actions); v0.1 toolkit does not yet match mature `accesskit` / DOM bridges | **Zero external CGO (`CGO_ENABLED=0`)** via `goffi`; Metal/Vulkan/DX12/GLES/Software |
+| **`avalonia`** | Standard native title bar | System at startup (`RequestedThemeVariant="Default"`), explicit Light/Dark toggle | Fluent defaults and `tnum` on text blocks | Named sliders and Dark Mode toggle via `AutomationProperties.Name`. The schedule uses an `ItemsControl` with a separate header. VoiceOver table navigation was not verified. | Self-contained .NET runtime plus Avalonia Native, HarfBuzz and Skia libraries |
 
 ### Cross-Platform Packaging Notes
 
@@ -347,13 +358,13 @@ Key runtime findings:
   (TUI) compile with `CGO_ENABLED=0` and no C/Objective-C compiler toolchain.
 - **WebView trade-off:** `wails` and `dioxus` ship lean binaries and get mature
   OS accessibility, crisp text, and CSS responsiveness "for free", but require
-  WebKitGTK on Linux, WebView2 on Windows, and spawn ~85–88 MiB of WebKit XPC
+  WebKitGTK on Linux, WebView2 on Windows, and spawn separate WebKit XPC
   helpers on macOS.
 - **Wails tooling footprint:** `wails` is the only desktop app requiring a
   second language toolchain (`node` + `pnpm`) and `wails3` CLI generators,
   though `mise run setup:wails-frontend` automates the frozen build.
 - **Rust CLI parity:** All five Rust desktop apps include the `--cli` mode in
-  the same binary; the Go apps omit it per [GLOSSARY.md](../GLOSSARY.md).
+  the same binary; the Go and Avalonia apps omit it per [GLOSSARY.md](../GLOSSARY.md).
 
 ---
 
@@ -361,62 +372,52 @@ Key runtime findings:
 
 | Goal / Constraint | Recommended Framework(s) | Why |
 | :--- | :--- | :--- |
-| **Lowest UI LOC, web design fidelity & HMR iteration** | **`wails`** | Lowest UI LOC (419), direct CSS/Svelte authoring, native ARIA accessibility, interactive `wails3 dev` Vite HMR (`0.88 s` production Vite rebuild; `0.37 s` backend-only Go rebuild). |
+| **Lowest UI LOC, web design fidelity & HMR iteration** | **`wails`** | Lowest UI LOC (419), direct CSS/Svelte authoring, native ARIA accessibility, interactive `wails3 dev` Vite HMR (`1.67 s` production Vite rebuild; `0.42 s` backend-only Go rebuild). |
+| **C# desktop UI with testable state** | **`avalonia`** | Compiled XAML bindings and observable view models in 644 UI LOC. Budget 102.87 MiB for the self-contained distribution. |
 | **Web-style ergonomics inside Rust** | **`dioxus`** | Smallest Rust UI (521 LOC), smallest desktop binary (6.77 MiB), familiar RSX + CSS workflow with zero RPC boilerplate. |
-| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | Only framework approved in 1 `sol-loop` round; clean `.slint` DSL separation, explicit AccessKit semantics, 106.0 MiB RSS, 0.00% idle CPU. |
-| **Lowest memory footprint & IDE-grade GPU feel** | **`gpui`** | Lowest total RSS (88.8 MiB), native OpenType `tnum` font features, Tailwind-like Rust builder ergonomics — accept the 81.89 s cold release build. |
-| **Clean Elm architecture & fast cold Rust build** | **`iced`** | Fastest Rust cold build (28.31 s), second-lowest RSS (97.6 MiB), explicit `Message`/`update`/`view` loop — note missing AccessKit in this version. |
+| **Best overall native desktop balance (design + a11y + AI ergonomics)** | **`slint`** | Only framework approved in 1 `sol-loop` round; clean `.slint` DSL separation, explicit AccessKit semantics, 105.7 MiB RSS, 0.00% idle CPU. |
+| **Lowest memory footprint & IDE-grade GPU feel** | **`gpui`** | Lowest total RSS (89.0 MiB), native OpenType `tnum` font features, Tailwind-like Rust builder ergonomics — accept the 108.33 s cold release build. |
+| **Clean Elm architecture & fast cold Rust build** | **`iced`** | Fastest Rust cold build (37.68 s), second-lowest RSS (97.0 MiB), explicit `Message`/`update`/`view` loop — note missing AccessKit in this version. |
 | **Pragmatic tool / debug UIs in Rust** | **`egui`** | Straightforward immediate-mode code and AccessKit support, though custom inset chrome and keyboard locks took 3 review rounds. |
-| **Lean, zero-CGO pure-Go GPU desktop app** | **`gogpu`** | Fastest desktop cold build (5.55 s) and startup (444.1 ms), smallest dependency tree (16 modules), `CGO_ENABLED=0` — trade-off is v0.1 API churn and 2,420 LOC of custom painters. |
-| **Mature Go immediate-mode GPU app** | **`gio`** | Near-fastest startup (446.4 ms) and compact binary (7.85 MiB) with 22 modules — trade-off is CGO, higher RSS (172.5 MiB), and verbose drawing code (1,678 LOC). |
+| **Lean, zero-CGO pure-Go GPU desktop app** | **`gogpu`** | Fastest Go desktop cold build (6.10 s), smallest dependency tree (16 modules), `CGO_ENABLED=0` — trade-off is v0.1 API churn and 2,420 LOC of custom painters. |
+| **Mature Go immediate-mode GPU app** | **`gio`** | Fastest startup (494.2 ms) and compact binary (7.85 MiB) with 22 modules — trade-off is CGO, higher RSS (172.0 MiB), and verbose drawing code (1,678 LOC). |
 
 ---
 
-## Appendix: Bubble Tea and Avalonia
+## Appendix: Bubble Tea
 
-Both `bubbletea/` and `avalonia/` are outside
-[ADR 0002](adr/0002-wails-visual-design-reference.md)'s desktop visual parity
-scope, so they are summarized separately.
+Only the terminal app falls outside the desktop design in
+[ADR 0002](adr/0002-wails-visual-design-reference.md).
 
 ### Bubble Tea v2 (`bubbletea/`, Go TUI)
 
 - **Measured metrics (`mise run bench`):**
-  - **Source LOC:** 115 Domain, 534 UI/TUI (`main.go`), 451 Tests (`calculator_test.go`, `layout_test.go`, `main_test.go`), **1,100 total** (82.3% UI share of non-test).
-  - **Dependencies:** 3 direct (`bubbletea/v2`, `bubbles/v2`, `lipgloss/v2`), 27 indirect, **30 total Go modules** (pure Go, zero CGO).
-  - **Build & binary:** **2.76 s** cold release, **0.15 s** incremental UI, **4.33 MiB** (`4,543,346` bytes).
+  - **Source LOC:** 122 Domain, 541 TUI, 540 Tests, **1,203 total** (81.6% UI share of non-test).
+  - **Dependencies:** 3 direct, 27 indirect, **30 total Go modules** (pure Go, zero CGO).
+  - **Build & binary:** **3.24 s** cold release, **0.16 s** incremental UI, **4.32 MiB** (`4,526,834` bytes).
   - **Runtime:** `N/A` (terminal UI — no GUI window or WebKit helpers).
-- **Trade-offs:** Fastest build and smallest binary in the entire repo, ideal
+- **Trade-offs:** Smallest binary in the repository, useful
   for SSH/headless workflows and snapshot-style `View()` unit tests (see PRs
   [#38](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/38) and
   [#53](https://forgejo.michaelfischer.at/maverick/mortgage-calc/pulls/53)).
-  However, text input parsing introduced non-finite (`$NaN`/`$+Inf`) and
-  negative-zero edge cases that slider-only desktop UIs never expose (tracked in
-  open issue #52).
-
-### AvaloniaUI (`avalonia/`, C# / .NET 10 MVVM)
-
-- **Static metrics (no local .NET SDK):**
-  - **Source LOC:** 129 Domain (`Models/*.cs`), 269 UI & ViewModel (`Views/MainWindow.axaml` 140, `MainWindow.axaml.cs`, `MainWindowViewModel.cs` 111), 121 Entry (`Program.cs`, `ViewLocator.cs`, `App.axaml*`), **0 Tests**, **519 total** (51.8% UI share of non-test).
-  - **Direct NuGet dependencies:** 6 runtime (`Avalonia`, `Avalonia.Controls.DataGrid`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`, `CommunityToolkit.Mvvm`) + 1 Debug-only (`Avalonia.Diagnostics`). Transitive count: `N/A — no local .NET SDK`.
-  - **Build times, binary size, startup, RSS, idle CPU:** `N/A — no local .NET SDK`.
-- **Static readability & design assessment:** The smallest non-test codebase in
-  the repository (519 LOC). Compiled XAML bindings
-  (`AvaloniaUseCompiledBindingsByDefault`) plus `CommunityToolkit.Mvvm`
-  `[ObservableProperty]` source generators yield crisp MVVM separation with
-  very low boilerplate, built-in `DataGrid`, and `RequestedThemeVariant="Default"`.
-  It has not yet been updated to the unified Wails design reference
-  (uses default Fluent controls, lacks the proportional breakdown bar and unit
-  tests, and retains older labels like `Total Interest Paid`).
+  Text input also needs checks for non-finite amounts and negative zero
+  (see issue #52).
 
 ---
 
 ## Reproducing These Benchmarks
 
-From the repository root (after `mise run setup:wails-frontend`):
+After `mise run setup:wails-frontend`, run the following from the repository
+root. The first line installs the optional pinned SDK only for Avalonia.
 
 ```sh
+(cd avalonia && mise trust && mise install)
 mise run bench
 ```
+
+The harness tries `dotnet --version` on PATH first, then the SDK selected by
+`mise exec -C avalonia -- dotnet`. With neither available, LOC and NuGet
+counts still work. Build and runtime show `N/A — no local .NET SDK`.
 
 `mise run bench` is intentionally optional and is **not** part of
 `mise run check` or `mise run test`. For accurate WebView helper RSS
@@ -429,4 +430,5 @@ sections can also be run directly:
 ./scripts/benchmark-frameworks.sh --section deps
 ./scripts/benchmark-frameworks.sh --section build --app gogpu
 ./scripts/benchmark-frameworks.sh --section runtime --app wails
+./scripts/benchmark-frameworks.sh --app avalonia
 ```
