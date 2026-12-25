@@ -49,15 +49,6 @@
         "resolved": "11.3.2",
         "contentHash": "qHDToxto1e3hci5YqbG9n0Ty8mlp3zBUN5wT66wKqaDVzXyQ0do3EnRILd4Ke9jpvsktaPpgE0YjEk7hornryQ=="
       },
-      "Avalonia.Controls.ColorPicker": {
-        "type": "Transitive",
-        "resolved": "11.3.24",
-        "contentHash": "tOt1QAWgL6y8S8+/4lf62TYa3/P7bM8QzMIWjh7Q+fpQaOsUUxJc2Osbz7rlfIDsVuiI3iSvK+Vq++bTb5BzVA==",
-        "dependencies": {
-          "Avalonia": "11.3.24",
-          "Avalonia.Remote.Protocol": "11.3.24"
-        }
-      },
       "Avalonia.Desktop": {
         "type": "Transitive",
         "resolved": "11.3.24",
@@ -68,16 +59,6 @@
           "Avalonia.Skia": "11.3.24",
           "Avalonia.Win32": "11.3.24",
           "Avalonia.X11": "11.3.24"
-        }
-      },
-      "Avalonia.Diagnostics": {
-        "type": "Transitive",
-        "resolved": "11.3.24",
-        "contentHash": "dhtqDCfSG6NZXg16VX1PIhdmvRQF05t6dZY35oNEvhPzHQfzPBnOoQncVjIhN2SeFTACBjcJuGaVZgQwOBE7Nw==",
-        "dependencies": {
-          "Avalonia": "11.3.24",
-          "Avalonia.Controls.ColorPicker": "11.3.24",
-          "Avalonia.Themes.Simple": "11.3.24"
         }
       },
       "Avalonia.FreeDesktop": {
@@ -120,14 +101,6 @@
         "type": "Transitive",
         "resolved": "11.3.24",
         "contentHash": "F+ASwEBY+DicfslPsb0jDNa4zHR3giDyj7XgZu15SQWMNOq8diL06FzZaplIOxQdyIEQMfMTZKEELwQaf4S87g==",
-        "dependencies": {
-          "Avalonia": "11.3.24"
-        }
-      },
-      "Avalonia.Themes.Simple": {
-        "type": "Transitive",
-        "resolved": "11.3.24",
-        "contentHash": "zvMsutZQTi2jRNCLlzR/uRUNgZW7gtOsbTb0LQxcriFCcc6qmemW4BjPooCsIpOPF1iTJ6OxNzZWNqW8p3H8bw==",
         "dependencies": {
           "Avalonia": "11.3.24"
         }
@@ -296,7 +269,6 @@
         "dependencies": {
           "Avalonia": "[11.3.24, )",
           "Avalonia.Desktop": "[11.3.24, )",
-          "Avalonia.Diagnostics": "[11.3.24, )",
           "Avalonia.Themes.Fluent": "[11.3.24, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )"
         }

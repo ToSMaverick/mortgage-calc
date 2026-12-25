@@ -10,4 +10,7 @@ dotnet test MortgageCalculator.sln --no-build
 """
 
 [tasks.test]
-run = "dotnet test MortgageCalculator.sln"
+run = """
+dotnet restore MortgageCalculator.sln --locked-mode
+dotnet test MortgageCalculator.sln --no-restore
+"""

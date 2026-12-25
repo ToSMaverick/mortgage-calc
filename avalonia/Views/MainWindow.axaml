@@ -78,6 +78,9 @@
             <Setter Property="Margin" Value="14,9"/>
             <Setter Property="TextAlignment" Value="Right"/>
         </Style>
+        <Style Selector="ItemsControl > ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
         <Style Selector="ItemsControl > ContentPresenter:nth-child(even)">
             <Setter Property="Background" Value="{DynamicResource Canvas}"/>
         </Style>
