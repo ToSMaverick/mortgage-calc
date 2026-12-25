@@ -1,6 +1,5 @@
-using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MortgageCalculator.Models;
 
@@ -48,9 +47,18 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _showAmortization;
 
     [ObservableProperty]
+    private bool _isDarkMode;
+
+    [ObservableProperty]
     private int _numPaymentsToShow = 12;
 
-    public ObservableCollection<AmortizationEntry> AmortizationSchedule { get; } = new();
+    [ObservableProperty]
+    private IReadOnlyList<AmortizationEntry> _amortizationSchedule = [];
+
+    partial void OnShowAmortizationChanged(bool value) => UpdateAmortizationView();
+
+    public double LoanAmount => PropertyValue - DownPayment;
+    public double DownPaymentPercent => DownPayment / PropertyValue * 100;
 
     public MainWindowViewModel()
     {
@@ -70,13 +78,18 @@ public partial class MainWindowViewModel : ViewModelBase
     private void UpdateCalculations()
     {
         if (DownPayment > PropertyValue)
+        {
             DownPayment = PropertyValue;
+            return;
+        }
+
+        OnPropertyChanged(nameof(LoanAmount));
+        OnPropertyChanged(nameof(DownPaymentPercent));
 
         var inputs = new MortgageInputs
         {
             PropertyValue = PropertyValue,
             DownPayment = DownPayment,
-            LoanAmount = PropertyValue - DownPayment,
             InterestRate = InterestRate,
             LoanTermYears = LoanTermYears,
             PropertyTaxAnnual = PropertyTaxAnnual,
@@ -95,17 +108,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void UpdateAmortizationView()
     {
-        var fullSchedule = Models.MortgageCalculator.GenerateAmortizationSchedule(
-            PropertyValue - DownPayment,
-            InterestRate,
-            LoanTermYears
-        );
-
-        AmortizationSchedule.Clear();
-        int count = Math.Min(NumPaymentsToShow, fullSchedule.Count);
-        for (int i = 0; i < count; i++)
-        {
-            AmortizationSchedule.Add(fullSchedule[i]);
-        }
+        AmortizationSchedule = ShowAmortization
+            ? Models.MortgageCalculator.GenerateAmortizationSchedule(LoanAmount, InterestRate, LoanTermYears)
+                .Take(NumPaymentsToShow).ToArray()
+            : [];
     }
 }

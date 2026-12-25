@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="Canvas">#F2F6F8</SolidColorBrush>
+            <SolidColorBrush x:Key="Panel">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="Ink">#162C38</SolidColorBrush>
+            <SolidColorBrush x:Key="Muted">#506471</SolidColorBrush>
+            <SolidColorBrush x:Key="Line">#DBE4E9</SolidColorBrush>
+            <SolidColorBrush x:Key="Tint">#E6F4F1</SolidColorBrush>
+            <SolidColorBrush x:Key="Accent">#006D62</SolidColorBrush>
+            <SolidColorBrush x:Key="Hover">#00564F</SolidColorBrush>
+            <SolidColorBrush x:Key="OnAccent">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="TrackColor">#84939F</SolidColorBrush>
+            <SolidColorBrush x:Key="Hero">#074E4B</SolidColorBrush>
+            <SolidColorBrush x:Key="Tax">#396AC5</SolidColorBrush>
+            <SolidColorBrush x:Key="Insurance">#AE670C</SolidColorBrush>
+            <SolidColorBrush x:Key="Pmi">#8453B6</SolidColorBrush>
+            <SolidColorBrush x:Key="Hoa">#BC4863</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="Canvas">#0F1821</SolidColorBrush>
+            <SolidColorBrush x:Key="Panel">#192631</SolidColorBrush>
+            <SolidColorBrush x:Key="Ink">#F0F6FA</SolidColorBrush>
+            <SolidColorBrush x:Key="Muted">#B6C7D2</SolidColorBrush>
+            <SolidColorBrush x:Key="Line">#334551</SolidColorBrush>
+            <SolidColorBrush x:Key="Tint">#213E42</SolidColorBrush>
+            <SolidColorBrush x:Key="Accent">#62E0C6</SolidColorBrush>
+            <SolidColorBrush x:Key="Hover">#91EFDA</SolidColorBrush>
+            <SolidColorBrush x:Key="OnAccent">#092E2C</SolidColorBrush>
+            <SolidColorBrush x:Key="TrackColor">#728798</SolidColorBrush>
+            <SolidColorBrush x:Key="Hero">#105955</SolidColorBrush>
+            <SolidColorBrush x:Key="Tax">#86AFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="Insurance">#F3B85E</SolidColorBrush>
+            <SolidColorBrush x:Key="Pmi">#C89AFA</SolidColorBrush>
+            <SolidColorBrush x:Key="Hoa">#FA91AA</SolidColorBrush>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

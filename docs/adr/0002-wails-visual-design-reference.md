@@ -11,10 +11,10 @@ same loan and appearance settings.
 ## Decision
 
 Use the Wails/Svelte [visual design reference](../design-reference.md) in both
-themes. Aim for 80–95% visual parity in egui, Iced, Dioxus, GPUI, Slint, Gio and GoGPU.
+themes. Aim for 80–95% visual parity in egui, Iced, Dioxus, GPUI, Slint, Gio, GoGPU and Avalonia.
 Prioritize information order, legibility, control behavior and numeric alignment.
 Allow native window chrome, font metrics and drawing primitives to vary.
-Avalonia and Bubble Tea are outside this decision.
+Only the Bubble Tea TUI is outside this decision.
 
 ## Consequences
 

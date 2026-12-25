@@ -1,140 +1,333 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:MortgageCalculator.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="800"
-        x:Class="MortgageCalculator.Views.MainWindow"
-        x:DataType="vm:MainWindowViewModel"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="Mortgage Calculator (Avalonia)"
-        Background="{DynamicResource SystemRegionBrush}">
+        xmlns:models="using:MortgageCalculator.Models"
+        xmlns:views="using:MortgageCalculator.Views"
+        x:Class="MortgageCalculator.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico" Title="Mortgage Calculator"
+        Width="1080" Height="780" MinWidth="820" MinHeight="600"
+        FontSize="15" FontWeight="Medium" Foreground="{DynamicResource Ink}"
+        Background="{DynamicResource Canvas}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="Palette.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="Controls.axaml"/>
+        <Style Selector="Grid.shell, StackPanel.shell">
+            <Setter Property="Margin" Value="28,0"/>
+        </Style>
+        <Style Selector="Window.compact Grid.shell, Window.compact StackPanel.shell">
+            <Setter Property="Margin" Value="16,0"/>
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource Panel}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="BoxShadow" Value="0 3 8 #08081E32"/>
+        </Style>
+        <Style Selector="Border.inset">
+            <Setter Property="Padding" Value="24,20"/>
+        </Style>
+        <Style Selector="Window.compact Border.inset">
+            <Setter Property="Padding" Value="16,20"/>
+        </Style>
+        <Style Selector="Window.compact Path.house">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="TextBlock">
+            <Setter Property="LineHeight" Value="22"/>
+            <Setter Property="FontFeatures" Value="tnum"/>
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="LineHeight" Value="24"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.unit">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="5,0,0,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+        </Style>
+        <Style Selector="Border.row">
+            <Setter Property="Height" Value="37"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        </Style>
+        <Style Selector="Border.row TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        </Style>
+        <Style Selector="Border.row TextBlock.value">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+        <Style Selector="Border.row Ellipse">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style Selector="Grid.cells TextBlock">
+            <Setter Property="Margin" Value="14,9"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+        <Style Selector="ItemsControl > ContentPresenter:nth-child(even)">
+            <Setter Property="Background" Value="{DynamicResource Canvas}"/>
+        </Style>
+        <Style Selector="ItemsControl > ContentPresenter:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Tint}"/>
+        </Style>
+    </Window.Styles>
 
-    <Design.DataContext>
-        <vm:MainWindowViewModel/>
-    </Design.DataContext>
-
-    <ScrollViewer>
-        <Border Padding="20">
-            <StackPanel Spacing="20">
-                <!-- Header -->
-                <TextBlock Text="Mortgage Calculator" FontSize="30" FontWeight="Bold" 
-                           HorizontalAlignment="Center" Margin="0,0,0,20"/>
-
-                <Grid ColumnDefinitions="*,40,*" RowDefinitions="Auto">
-                    <!-- Inputs Section -->
-                    <StackPanel Grid.Column="0" Spacing="15">
-                        <TextBlock Text="Loan Information" FontSize="20" FontWeight="SemiBold"/>
-                        
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{Binding PropertyValue, StringFormat='Property Value: ${0:N0}'}" FontWeight="Medium"/>
-                            <Slider Minimum="50000" Maximum="2000000" Value="{Binding PropertyValue}" SmallChange="5000" LargeChange="50000"/>
+    <Grid RowDefinitions="72,*" MaxWidth="1200">
+        <Grid Classes="shell">
+            <TextBlock Text="Mortgage Calculator" FontSize="23" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center"/>
+            <ToggleButton Classes="mode" AutomationProperties.Name="Dark Mode" HorizontalAlignment="Right"
+                          VerticalAlignment="Center" IsChecked="{Binding IsDarkMode}" Click="ChangeTheme"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Classes="shell" Spacing="20">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+                    <Border Classes="card inset">
+                        <StackPanel Spacing="12">
+                            <TextBlock Classes="heading" Text="Loan Information" Margin="0,0,0,4"/>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Property Value"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding PropertyValue, Converter={x:Static views:MainWindow.Currency}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Property Value" Minimum="50000" Maximum="2000000" Value="{Binding PropertyValue}"
+                                        SmallChange="5000" TickFrequency="5000" LargeChange="50000"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Down Payment"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding DownPayment, Converter={x:Static views:MainWindow.Currency}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Down Payment" Minimum="0" Maximum="{Binding PropertyValue}" Value="{Binding DownPayment}"
+                                        SmallChange="1000" TickFrequency="1000" LargeChange="10000"/>
+                            </StackPanel>
+                            <Border Background="{DynamicResource Tint}" CornerRadius="9" Padding="12,9">
+                                <Grid TextElement.FontSize="13">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="Down Payment"/>
+                                        <TextBlock Classes="value" Text="{Binding DownPaymentPercent, StringFormat='{}{0:F1}%'}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                                        <TextBlock Text="Loan Amount"/>
+                                        <TextBlock Classes="value" Text="{Binding LoanAmount, Converter={x:Static views:MainWindow.Currency}}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Interest Rate"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding InterestRate, StringFormat='{}{0:F3}%'}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Interest Rate" Minimum="0" Maximum="15" Value="{Binding InterestRate}"
+                                        SmallChange="0.125" TickFrequency="0.125" LargeChange="1"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Loan Term"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding LoanTermYears, Converter={x:Static views:MainWindow.Term}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Loan Term" Minimum="1" Maximum="40" Value="{Binding LoanTermYears}"
+                                        SmallChange="1" TickFrequency="1" LargeChange="5"/>
+                            </StackPanel>
+                            <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,16,0,4">
+                                <TextBlock Classes="heading" Text="Additional Costs"/>
+                            </Border>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Property Tax"/>
+                                    <TextBlock Grid.Column="1" Classes="unit" Text="annual"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding PropertyTaxAnnual, Converter={x:Static views:MainWindow.Currency}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Property Tax" Minimum="0" Maximum="20000" Value="{Binding PropertyTaxAnnual}"
+                                        SmallChange="100" TickFrequency="100" LargeChange="1000"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="Home Insurance"/>
+                                    <TextBlock Grid.Column="1" Classes="unit" Text="annual"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding HomeInsuranceAnnual, Converter={x:Static views:MainWindow.Currency}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="Home Insurance" Minimum="0" Maximum="5000" Value="{Binding HomeInsuranceAnnual}"
+                                        SmallChange="50" TickFrequency="50" LargeChange="500"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="PMI Rate"/>
+                                    <TextBlock Grid.Column="1" Classes="unit" Text="annual"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding PmiRate, StringFormat='{}{0:F2}%'}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="PMI Rate" Minimum="0" Maximum="2" Value="{Binding PmiRate}"
+                                        SmallChange="0.01" TickFrequency="0.01" LargeChange="0.1"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                    <TextBlock Text="HOA Fee"/>
+                                    <TextBlock Grid.Column="1" Classes="unit" Text="monthly"/>
+                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding HoaMonthly, Converter={x:Static views:MainWindow.Currency}}"/>
+                                </Grid>
+                                <Slider Margin="0,4,0,0" AutomationProperties.Name="HOA Fee" Minimum="0" Maximum="1000" Value="{Binding HoaMonthly}"
+                                        SmallChange="10" TickFrequency="10" LargeChange="100"/>
+                            </StackPanel>
                         </StackPanel>
-
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{Binding DownPayment, StringFormat='Down Payment: ${0:N0}'}" FontWeight="Medium"/>
-                            <Slider Minimum="0" Maximum="{Binding PropertyValue}" Value="{Binding DownPayment}" SmallChange="1000" LargeChange="10000"/>
-                        </StackPanel>
-
-                        <TextBlock Text="{Binding InterestRate, StringFormat='Interest Rate: {0:F3}%'}" FontWeight="Medium"/>
-                        <Slider Minimum="0" Maximum="15" Value="{Binding InterestRate}" SmallChange="0.125" LargeChange="1"/>
-
-                        <TextBlock Text="{Binding LoanTermYears, StringFormat='Loan Term: {0} years'}" FontWeight="Medium"/>
-                        <Slider Minimum="1" Maximum="40" Value="{Binding LoanTermYears}" SmallChange="1" LargeChange="5"/>
-
-                        <Separator Height="10" Opacity="0"/>
-                        
-                        <TextBlock Text="Additional Costs" FontSize="20" FontWeight="SemiBold"/>
-                        
-                        <TextBlock Text="{Binding PropertyTaxAnnual, StringFormat='Property Tax ($/yr): ${0:N0}'}" FontWeight="Medium"/>
-                        <Slider Minimum="0" Maximum="20000" Value="{Binding PropertyTaxAnnual}" SmallChange="100" LargeChange="1000"/>
-
-                        <TextBlock Text="{Binding HomeInsuranceAnnual, StringFormat='Home Insurance ($/yr): ${0:N0}'}" FontWeight="Medium"/>
-                        <Slider Minimum="0" Maximum="5000" Value="{Binding HomeInsuranceAnnual}" SmallChange="50" LargeChange="500"/>
-
-                        <TextBlock Text="{Binding PmiRate, StringFormat='PMI Rate: {0:F2}%'}" FontWeight="Medium"/>
-                        <Slider Minimum="0" Maximum="2" Value="{Binding PmiRate}" SmallChange="0.01" LargeChange="0.1"/>
-
-                        <TextBlock Text="{Binding HoaMonthly, StringFormat='HOA Fees ($/mo): ${0:N0}'}" FontWeight="Medium"/>
-                        <Slider Minimum="0" Maximum="1000" Value="{Binding HoaMonthly}" SmallChange="10" LargeChange="100"/>
-                    </StackPanel>
-
-                    <!-- Results Section -->
-                    <StackPanel Grid.Column="2" Spacing="20">
-                        <TextBlock Text="Monthly Payment Breakdown" FontSize="20" FontWeight="SemiBold"/>
-                        
-                        <Border Background="{DynamicResource SystemAccentColorLight3}" CornerRadius="10" Padding="20">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="Total Monthly Payment" HorizontalAlignment="Center" Opacity="0.7"/>
-                                <TextBlock Text="{Binding Payment.TotalMonthly, StringFormat='${0:N2}'}" 
-                                           FontSize="40" FontWeight="Bold" Foreground="{DynamicResource SystemAccentColor}"
-                                           HorizontalAlignment="Center"/>
+                    </Border>
+                    <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="20">
+                        <Border Classes="card">
+                            <StackPanel>
+                                <Border Classes="inset" CornerRadius="17,17,0,0" Background="{DynamicResource Hero}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Total Monthly Payment" FontSize="16" LineHeight="24" Foreground="White"/>
+                                            <TextBlock Text="{Binding Payment.TotalMonthly, Converter={x:Static views:MainWindow.Currency}}"
+                                                       FontSize="44" LineHeight="54" FontWeight="Bold" Foreground="White"/>
+                                        </StackPanel>
+                                        <Path Grid.Column="1" Classes="house" Width="136" Height="84" Stroke="#90E5D1" StrokeThickness="1.7"
+                                              Data="M4 75H132 M26 75V39L55 12L84 39V75 M19 41L55 7L91 41 M55 7H89L116 41H91 M109 41V75 M43 75V50H61V75 M70 50H76V60H70Z M93 50H101V60H93Z"/>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="inset">
+                                    <StackPanel>
+                                        <TextBlock Classes="heading" Text="Monthly Payment Breakdown"/>
+                                        <Border Height="10" Margin="0,14,0,10" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource Line}">
+                                            <Grid UseLayoutRounding="False">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="{Binding Payment.PrincipalInterest, Converter={x:Static views:MainWindow.Share}}"/>
+                                                    <ColumnDefinition Width="{Binding Payment.PropertyTax, Converter={x:Static views:MainWindow.Share}}"/>
+                                                    <ColumnDefinition Width="{Binding Payment.HomeInsurance, Converter={x:Static views:MainWindow.Share}}"/>
+                                                    <ColumnDefinition Width="{Binding Payment.Pmi, Converter={x:Static views:MainWindow.Share}}"/>
+                                                    <ColumnDefinition Width="{Binding Payment.Hoa, Converter={x:Static views:MainWindow.Share}}"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{DynamicResource Accent}"/>
+                                                <Border Grid.Column="1" Background="{DynamicResource Tax}"/>
+                                                <Border Grid.Column="2" Background="{DynamicResource Insurance}"/>
+                                                <Border Grid.Column="3" Background="{DynamicResource Pmi}"/>
+                                                <Border Grid.Column="4" Background="{DynamicResource Hoa}"/>
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse Fill="{DynamicResource Accent}"/>
+                                                <TextBlock Text="Principal &amp; Interest"/>
+                                                <TextBlock Classes="value" Text="{Binding Payment.PrincipalInterest, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse Fill="{DynamicResource Tax}"/>
+                                                <TextBlock Text="Property Tax"/>
+                                                <TextBlock Classes="value" Text="{Binding Payment.PropertyTax, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse Fill="{DynamicResource Insurance}"/>
+                                                <TextBlock Text="Home Insurance"/>
+                                                <TextBlock Classes="value" Text="{Binding Payment.HomeInsurance, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse Fill="{DynamicResource Pmi}"/>
+                                                <TextBlock Text="PMI"/>
+                                                <TextBlock Classes="value" Text="{Binding Payment.Pmi, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Classes="row" BorderThickness="0">
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse Fill="{DynamicResource Hoa}"/>
+                                                <TextBlock Text="HOA Fee"/>
+                                                <TextBlock Classes="value" Text="{Binding Payment.Hoa, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
-
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,10">
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Principal &amp; Interest:" Margin="0,5"/>
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Payment.PrincipalInterest, StringFormat='${0:N2}'}" FontWeight="Bold"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Property Tax:" Margin="0,5"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Payment.PropertyTax, StringFormat='${0:N2}'}" FontWeight="Bold"/>
-                            
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Home Insurance:" Margin="0,5"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Payment.HomeInsurance, StringFormat='${0:N2}'}" FontWeight="Bold"/>
-                            
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="PMI:" Margin="0,5" IsVisible="{Binding Payment.Pmi, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Payment.Pmi, StringFormat='${0:N2}'}" FontWeight="Bold" IsVisible="{Binding Payment.Pmi, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                            
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="HOA Fees:" Margin="0,5" IsVisible="{Binding Payment.Hoa, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Payment.Hoa, StringFormat='${0:N2}'}" FontWeight="Bold" IsVisible="{Binding Payment.Hoa, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                        </Grid>
-
-                        <Separator/>
-
-                        <TextBlock Text="Loan Statistics" FontSize="18" FontWeight="SemiBold"/>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="LTV Ratio:" Margin="0,5"/>
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LtvRatio, StringFormat='{}{0:F1}%'}" FontWeight="Bold"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Total Loan Cost:" Margin="0,5"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TotalLoanCost, StringFormat='${0:N2}'}" FontWeight="Bold"/>
-                            
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Total Interest Paid:" Margin="0,5"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TotalInterest, StringFormat='${0:N2}'}" FontWeight="Bold"/>
-                        </Grid>
-
-                        <ToggleButton Content="Show Amortization Schedule" IsChecked="{Binding ShowAmortization}" 
-                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-                    </StackPanel>
-                </Grid>
-
-                <!-- Amortization Schedule Section -->
-                <StackPanel Spacing="10" IsVisible="{Binding ShowAmortization}">
-                    <TextBlock Text="Amortization Schedule" FontSize="20" FontWeight="SemiBold"/>
-                    <Grid ColumnDefinitions="Auto, 200, Auto" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="Show payments: " VerticalAlignment="Center"/>
-                        <Slider Grid.Column="1" Minimum="1" Maximum="480" Value="{Binding NumPaymentsToShow}" Margin="10,0"/>
-                        <TextBlock Grid.Column="2" Text="{Binding NumPaymentsToShow}" VerticalAlignment="Center" FontWeight="Bold"/>
+                        <Border Grid.Row="1" Classes="card inset">
+                            <Grid RowDefinitions="Auto,*,Auto">
+                                <TextBlock Classes="heading" Text="Loan Statistics" Margin="0,0,0,10"/>
+                                <StackPanel Grid.Row="1">
+                                    <Border Classes="row">
+                                        <DockPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Loan-to-Value (LTV)"/>
+                                            <TextBlock Classes="value" Text="{Binding LtvRatio, StringFormat='{}{0:F1}%'}"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Total Loan Cost"/>
+                                            <TextBlock Classes="value" Text="{Binding TotalLoanCost, Converter={x:Static views:MainWindow.Currency}}"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row" BorderThickness="0">
+                                        <DockPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Total Interest"/>
+                                            <TextBlock Classes="value" Text="{Binding TotalInterest, Converter={x:Static views:MainWindow.Currency}}"/>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
+                                <ToggleButton Grid.Row="2" Classes="schedule" Margin="0,16,0,0" Click="RevealSchedule"
+                                              IsChecked="{Binding ShowAmortization}"
+                                              Content="{Binding ShowAmortization, Converter={x:Static views:MainWindow.ScheduleLabel}}"/>
+                            </Grid>
+                        </Border>
                     </Grid>
-
-                    <DataGrid ItemsSource="{Binding AmortizationSchedule}" 
-                              AutoGenerateColumns="False" 
-                              IsReadOnly="True" 
-                              GridLinesVisibility="All"
-                              Height="300"
-                              BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                              BorderThickness="1">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Pmt #" Binding="{Binding PaymentNumber}" Width="*"/>
-                            <DataGridTextColumn Header="Payment" Binding="{Binding PaymentAmount, StringFormat='${0:N2}'}" Width="2*"/>
-                            <DataGridTextColumn Header="Principal" Binding="{Binding PrincipalPayment, StringFormat='${0:N2}'}" Width="2*"/>
-                            <DataGridTextColumn Header="Interest" Binding="{Binding InterestPayment, StringFormat='${0:N2}'}" Width="2*"/>
-                            <DataGridTextColumn Header="Balance" Binding="{Binding RemainingBalance, StringFormat='${0:N2}'}" Width="2*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
+                </Grid>
+                <Border Name="Schedule" Classes="card inset" IsVisible="{Binding ShowAmortization}">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnDefinitions="*,288">
+                            <TextBlock Classes="heading" Text="Amortization Schedule" VerticalAlignment="Center"/>
+                            <Border Grid.Column="1">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="Auto,Auto,*">
+                                        <TextBlock Text="Number of payments"/>
+                                        <TextBlock Grid.Column="2" Classes="value" Text="{Binding NumPaymentsToShow}"/>
+                                    </Grid>
+                                    <Slider Margin="0,4,0,0" AutomationProperties.Name="Number of payments" Minimum="1" Maximum="480" Value="{Binding NumPaymentsToShow}"
+                                            SmallChange="1" TickFrequency="1" LargeChange="12"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <Grid RowDefinitions="Auto,Auto" MaxHeight="360">
+                            <Grid Classes="cells" ColumnDefinitions="*,*,*,*,*" Background="{DynamicResource Tint}" TextElement.FontWeight="SemiBold">
+                                <TextBlock Text="Payment #" TextAlignment="Left"/>
+                                <TextBlock Grid.Column="1" Text="Payment"/>
+                                <TextBlock Grid.Column="2" Text="Principal"/>
+                                <TextBlock Grid.Column="3" Text="Interest"/>
+                                <TextBlock Grid.Column="4" Text="Balance"/>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1" MaxHeight="320">
+                                <ItemsControl ItemsSource="{Binding AmortizationSchedule}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:AmortizationEntry">
+                                            <Grid Classes="cells" ColumnDefinitions="*,*,*,*,*">
+                                                <TextBlock Text="{Binding PaymentNumber}" TextAlignment="Left"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding PaymentAmount, Converter={x:Static views:MainWindow.Currency}}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding PrincipalPayment, Converter={x:Static views:MainWindow.Currency}}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding InterestPayment, Converter={x:Static views:MainWindow.Currency}}"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding RemainingBalance, Converter={x:Static views:MainWindow.Currency}}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Height="4"/>
             </StackPanel>
-        </Border>
-    </ScrollViewer>
-
+        </ScrollViewer>
+    </Grid>
 </Window>

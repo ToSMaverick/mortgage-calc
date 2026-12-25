@@ -16,7 +16,7 @@ At the same time, keeping tool versions (`go`, `rust`, `node`, `pnpm`, `golangci
 2. **Hybrid `mise` layout:**
    - A root `mise.toml` pins the exact versions of shared Go, Rust, and frontend toolchains (`go`, `rust`, `node`, `pnpm`, `golangci-lint`) and defines the non-mutating repository check and test entry points (`mise run check`, `mise run test`, plus language-scoped tasks).
    - App-specific CLIs that are only needed for one framework (such as `task` and `wails3` for `wails/`) live in that framework's local `mise.toml` rather than the root.
-   - `.NET` / `avalonia/` is excluded from the root `mise.toml` so Go and Rust workflows do not require installing the .NET SDK.
+   - Alongside the local CLI pins in [wails/mise.toml](../../wails/mise.toml), [avalonia/mise.toml](../../avalonia/mise.toml) pins the .NET SDK through `core:dotnet` and defines local `check` and `test` tasks. Keep the solution, test project and both NuGet lockfiles inside `avalonia/`. The root `mise.toml` stays .NET-free so Go and Rust workflows do not require the SDK.
 
 ## Considered Options
 
