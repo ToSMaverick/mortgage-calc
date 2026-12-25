@@ -4,6 +4,7 @@ rust = { version = "1.100.1", components = "clippy,rustfmt" }
 node = "26.15.1"
 pnpm = "12.30.1"
 "go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.16.0"
+"aqua:koalaman/shellcheck" = "0.12.0"
 
 [tasks.test]
 run = '''
@@ -24,7 +25,18 @@ run = [
 ]
 
 [tasks.check]
-depends = ["check:rust", "check:go", "check:wails-frontend", "check:wails-version"]
+depends = ["check:rust", "check:go", "check:wails-frontend", "check:wails-version", "check:scripts"]
+
+[tasks."check:scripts"]
+description = "Check Bash syntax and lint shell scripts"
+run = '''
+result=0
+for script in scripts/*.sh; do
+  bash -n "$script" || result=1
+done
+shellcheck scripts/*.sh || result=1
+exit "$result"
+'''
 
 [tasks."check:rust"]
 run = '''

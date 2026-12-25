@@ -73,7 +73,9 @@ that Wails embeds at compile time. Both `node_modules` and `dist` are ignored.
 - `mise run check:wails-frontend` runs Svelte diagnostics.
 - `mise run check:wails-version` verifies that the Wails Go module, CLI and
   frontend runtime pin the same exact version.
-- `mise run check` runs all four checks. Use `mise run test` for just the
+- `mise run check:scripts` runs `bash -n` on each file matching `scripts/*.sh`
+  and lints them all with ShellCheck.
+- `mise run check` runs all five checks. Use `mise run test` for just the
   Rust and Go tests.
 
 Checks and tests leave the working tree clean. Each application uses its own
