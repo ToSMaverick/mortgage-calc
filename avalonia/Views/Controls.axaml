@@ -1,0 +1,102 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <ControlTheme x:Key="TrackButton" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Background="Transparent">
+                        <Border Height="5" CornerRadius="3" Background="{TemplateBinding Background}"/>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <Style Selector="Slider, ToggleButton">
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="ClipToBounds" Value="False"/>
+    </Style>
+    <Style Selector="Slider:focus-visible /template/ Border#FocusRing, ToggleButton:focus-visible /template/ Border#FocusRing">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+    </Style>
+    <Style Selector="Slider:horizontal">
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="IsSnapToTickEnabled" Value="True"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="FocusRing" Margin="-6" CornerRadius="10" BorderThickness="3" IsHitTestVisible="False"/>
+                    <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}" Orientation="Horizontal">
+                        <Track.DecreaseButton>
+                            <RepeatButton Name="PART_DecreaseButton" Theme="{StaticResource TrackButton}" Background="{DynamicResource Accent}"/>
+                        </Track.DecreaseButton>
+                        <Track.Thumb>
+                            <Thumb Width="17" Height="17" Focusable="False">
+                                <Thumb.Template>
+                                    <ControlTemplate>
+                                        <Border Name="Ring" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Accent}"
+                                                BorderThickness="4" CornerRadius="9" BoxShadow="0 1 3 #33081E32"/>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                        <Track.IncreaseButton>
+                            <RepeatButton Name="PART_IncreaseButton" Theme="{StaticResource TrackButton}" Background="{DynamicResource TrackColor}"/>
+                        </Track.IncreaseButton>
+                    </Track>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Slider:pointerover /template/ Thumb /template/ Border#Ring">
+        <Setter Property="BorderBrush" Value="{DynamicResource Hover}"/>
+    </Style>
+
+    <Style Selector="ToggleButton.mode">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="FocusRing" Margin="-6" CornerRadius="10" BorderThickness="3" IsHitTestVisible="False"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Background="Transparent">
+                        <TextBlock Text="Dark Mode" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"/>
+                        <Border Name="Pill" Width="42" Height="24" CornerRadius="12" Padding="3" Background="{DynamicResource Muted}">
+                            <Ellipse Name="Knob" Width="18" Height="18" HorizontalAlignment="Left" Fill="{DynamicResource OnAccent}"/>
+                        </Border>
+                    </StackPanel>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.mode:checked /template/ Border#Pill">
+        <Setter Property="Background" Value="{DynamicResource Accent}"/>
+    </Style>
+    <Style Selector="ToggleButton.mode:checked /template/ Ellipse#Knob">
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
+
+    <Style Selector="ToggleButton.schedule">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Height" Value="44"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="FocusRing" Margin="-6" CornerRadius="10" BorderThickness="3" IsHitTestVisible="False"/>
+                    <Border Name="Action" Background="{DynamicResource Accent}" CornerRadius="10">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                            <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
+                            <Path Name="Chevron" Data="M0,0 L5,5 L10,0" StrokeThickness="2" Stroke="{DynamicResource OnAccent}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.schedule:pointerover /template/ Border#Action">
+        <Setter Property="Background" Value="{DynamicResource Hover}"/>
+    </Style>
+    <Style Selector="ToggleButton.schedule:checked /template/ Path#Chevron">
+        <Setter Property="RenderTransform" Value="rotate(180deg)"/>
+    </Style>
+</Styles>

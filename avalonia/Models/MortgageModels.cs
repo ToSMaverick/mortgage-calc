@@ -1,13 +1,10 @@
-using System;
-using System.Collections.Generic;
-
 namespace MortgageCalculator.Models;
 
 public class MortgageInputs
 {
     public double PropertyValue { get; set; } = 300000.0;
     public double DownPayment { get; set; } = 60000.0;
-    public double LoanAmount { get; set; } = 240000.0;
+    public double LoanAmount => PropertyValue - DownPayment;
     public double InterestRate { get; set; } = 5.5;
     public uint LoanTermYears { get; set; } = 30;
     public double PropertyTaxAnnual { get; set; } = 3000.0;

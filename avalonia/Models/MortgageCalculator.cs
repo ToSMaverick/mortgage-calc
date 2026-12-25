@@ -13,10 +13,6 @@ public static class MortgageCalculator
             inputs.LoanTermYears
         );
 
-        // Mimic the Rust side's libc::getpid() call
-        int pid = Environment.ProcessId;
-        Console.WriteLine($"Hello-CSharp pid: {pid}");
-
         double propertyTax = inputs.PropertyTaxAnnual / 12.0;
         double homeInsurance = inputs.HomeInsuranceAnnual / 12.0;
 
@@ -42,15 +38,13 @@ public static class MortgageCalculator
         uint n = termYears * 12;
         double r = interestRate / 100.0 / 12.0;
 
-        if (r == 0.0)
-        {
-            return loanAmount / n;
-        }
+        // Sum discounted unit payments. This also works at zero and tiny rates
+        // without cancellation, and never raises a large rate to a positive power.
+        double presentValue = 0;
+        for (uint i = 0; i < n; i++)
+            presentValue = (presentValue + 1) / (1 + r);
 
-        double numerator = r * Math.Pow(1.0 + r, n);
-        double denominator = Math.Pow(1.0 + r, n) - 1.0;
-
-        return loanAmount * (numerator / denominator);
+        return loanAmount / presentValue;
     }
 
     public static List<AmortizationEntry> GenerateAmortizationSchedule(double loanAmount, double interestRate, uint termYears)
@@ -65,7 +59,9 @@ public static class MortgageCalculator
         for (uint i = 1; i <= totalPayments; i++)
         {
             double interestPayment = remainingBalance * monthlyRate;
-            double principalPayment = monthlyPayment - interestPayment;
+            // Discount the final principal portion instead of subtracting nearly
+            // equal payment and interest amounts at high rates.
+            double principalPayment = monthlyPayment * Math.Pow(1 + monthlyRate, -(double)(totalPayments - i + 1));
             remainingBalance -= principalPayment;
 
             schedule.Add(new AmortizationEntry
@@ -74,7 +70,7 @@ public static class MortgageCalculator
                 PaymentAmount = monthlyPayment,
                 PrincipalPayment = principalPayment,
                 InterestPayment = interestPayment,
-                RemainingBalance = remainingBalance < 0.01 ? 0.0 : remainingBalance
+                RemainingBalance = i == totalPayments || remainingBalance < 0.005 ? 0.0 : remainingBalance
             });
         }
 

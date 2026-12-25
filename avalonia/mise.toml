@@ -1,0 +1,16 @@
+[tools]
+dotnet = "10.0.405"
+
+[tasks.check]
+run = """
+dotnet restore MortgageCalculator.sln --locked-mode
+dotnet format MortgageCalculator.sln --verify-no-changes --no-restore
+dotnet build MortgageCalculator.sln --no-restore -warnaserror
+dotnet test MortgageCalculator.sln --no-build
+"""
+
+[tasks.test]
+run = """
+dotnet restore MortgageCalculator.sln --locked-mode
+dotnet test MortgageCalculator.sln --no-restore
+"""

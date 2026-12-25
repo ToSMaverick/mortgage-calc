@@ -113,12 +113,20 @@ mise exec -- wails3 dev
 ```
 
 ### .NET Version (AvaloniaUI)
-Ensure you have the .NET 10.0 SDK (or newer) installed.
+Avalonia is GUI-only. Its [local mise configuration](avalonia/mise.toml)
+pins the .NET 10 SDK independently of the Go and Rust checks. From the
+repository root, install the SDK, verify the solution, and launch the app.
 
 ```bash
 cd avalonia
-dotnet run
+mise trust && mise install
+mise run check
+mise exec -- dotnet run
 ```
+
+The local check restores both projects in locked mode, verifies formatting,
+builds with warnings as errors, and runs xUnit. Use `mise run test` from
+`avalonia/` for the tests alone.
 
 ## Project Structure
 
@@ -138,7 +146,7 @@ Expanded with modern Rust (Dioxus, Slint) and .NET (Avalonia 11) implementations
 See the [Wails visual design reference](docs/design-reference.md) and
 [ADR 0002](docs/adr/0002-wails-visual-design-reference.md) for the unified
 desktop visual design across both themes (targeting egui, Iced, Dioxus, GPUI,
-Slint, Gio and GoGPU).
+Slint, Gio, GoGPU and AvaloniaUI).
 
 ### Light Mode
 
