@@ -26,6 +26,7 @@ pub struct Calculator {
     show_schedule: bool,
     dragging_header: bool,
     scroll: ScrollHandle,
+    schedule_scroll: ScrollHandle,
 }
 
 impl Calculator {
@@ -51,6 +52,7 @@ impl Calculator {
             show_schedule: false,
             dragging_header: false,
             scroll: ScrollHandle::new(),
+            schedule_scroll: ScrollHandle::new(),
         }
     }
 
@@ -237,10 +239,12 @@ impl Calculator {
                     .child(
                         v_flex()
                             .id("payments")
+                            .track_scroll(&self.schedule_scroll)
                             .max_h(px(320.))
                             .overflow_y_scroll()
                             .children(rows),
-                    ),
+                    )
+                    .child(s.scrollbar("schedule-scrollbar", &self.schedule_scroll)),
             )
     }
 }
@@ -511,5 +515,6 @@ impl Render for Calculator {
                     .items_center()
                     .child(body),
             )
+            .child(s.scrollbar("page-scrollbar", &self.scroll))
     }
 }

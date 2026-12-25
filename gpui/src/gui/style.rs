@@ -1,4 +1,7 @@
-use gpui::{BoxShadow, Div, FontWeight, ParentElement, Pixels, Rgba, Styled, px, rgb, rgba};
+use gpui::{
+    BoxShadow, Div, FontWeight, ParentElement, Pixels, Rgba, ScrollHandle, Styled, px, rgb, rgba,
+};
+use gpui_base::{Scrollbar, ScrollbarMode};
 use gpui_component::v_flex;
 
 pub const STRONG: FontWeight = FontWeight(650.);
@@ -49,6 +52,30 @@ impl Style {
             padding: px(if compact { 16. } else { 24. }),
             gutter: px(if compact { 16. } else { 28. }),
         }
+    }
+
+    pub fn scrollbar(self, id: &'static str, handle: &ScrollHandle) -> Scrollbar {
+        Scrollbar::vertical(handle)
+            .id(id)
+            .mode(ScrollbarMode::Always)
+            .styles(|styles| {
+                styles
+                    .track(|track| {
+                        track
+                            .width(px(10.))
+                            .bg(self.border.into())
+                            .border_color(self.border.into())
+                    })
+                    .thumb(|thumb| {
+                        thumb
+                            .width(px(6.))
+                            .inset(px(2.))
+                            .radius(px(3.))
+                            .bg(self.muted)
+                    })
+                    .thumb_hover(|thumb| thumb.bg(self.hover))
+                    .thumb_active(|thumb| thumb.bg(self.accent))
+            })
     }
 
     pub fn card(self) -> Div {
